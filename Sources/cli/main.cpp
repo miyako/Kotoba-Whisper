@@ -39,9 +39,10 @@ std::string executable_basename(const char* path) {
 
 int main(int argc, char** argv) {
 #if defined(_WIN32)
-  // The protocol requires LF framing and binary PCM on stdin, so both standard
-  // streams must bypass the CRT text-mode translation.
+  // The protocol requires LF framing on stdout and stderr and binary PCM on
+  // stdin, so every standard stream must bypass CRT text-mode translation.
   _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
   _setmode(_fileno(stdin), _O_BINARY);
   SetConsoleOutputCP(CP_UTF8);
 #endif
