@@ -236,6 +236,17 @@ class WindowsSigningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exact release checkout"):
                 windows_signing.snapshot(self.root)
 
+    def test_snapshot_creates_the_per_target_staging_directory(self):
+        # A clean runner has no build/windows-unsigned parent at all, so the
+        # per-target snapshot directory must be created with its parents.
+        self.assertFalse((self.root / "build/windows-unsigned").exists())
+        windows_signing.snapshot(self.root, "windows-x64")
+        staged = self.root / "build/windows-unsigned/windows-x64"
+        self.assertEqual((staged / "example-cli.exe").read_bytes(), unsigned_pe())
+        self.assertTrue((staged / "build-manifest.json").is_file())
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            windows_signing.snapshot(self.root, "windows-x64")
+
     def test_artifact_metadata_requires_matching_digest_run_and_revision(self):
         metadata = {
             "id": 345678, "name": "windows-unsigned-789012-2",

@@ -61,7 +61,9 @@ def snapshot(root, target=None):
         raise ValueError("Windows signing requires a natively tested CLI")
     if backup.exists() or any(path.is_symlink() for path in (backup, *backup.parents)):
         raise ValueError("Windows unsigned snapshot already exists or traverses a symlink")
-    backup.mkdir()
+    # The snapshot lives in a per-target directory, so the shared parent does
+    # not exist yet on a clean runner.
+    backup.mkdir(parents=True)
     shutil.copyfile(binary, backup / binary.name)
     shutil.copyfile(manifest, backup / manifest.name)
     if os.environ.get("GITHUB_OUTPUT"):
