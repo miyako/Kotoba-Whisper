@@ -87,6 +87,12 @@ class KotobaCLI(unittest.TestCase):
             json.loads(result.stdout),
             {"version": CONFIG["version"], "protocol": 1, "engine": "ctranslate2"},
         )
+        # Explicit literal payload: the release version contract rewrites this
+        # surface on every bump, so it must not be derived at runtime.
+        self.assertEqual(
+            json.loads(result.stdout),
+            {"protocol": 1, "version": "0.1.0", "engine": "ctranslate2"},
+        )
         # Exactly one compact JSON line and a single trailing newline.
         self.assertEqual(result.stdout.count(b"\n"), 1)
         self.assertNotIn(b": ", result.stdout)
