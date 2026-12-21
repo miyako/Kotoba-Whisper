@@ -239,7 +239,10 @@ HOST_Phase:="Folder argument"
 If ($modelFolder#Null)
 	// Passing the 4D.Folder itself proves the adapter converts an object to its
 	// platform path; the manifest summary shows the same model was read.
-	$result:=$tool._decode(cs.KotobaWhisper._CLI.new("kotoba-cli"; $target).execute(New collection("check"; "--model"; $modelFolder)))
+	// `check` hashes the whole 3 GB model, so it needs a budget above the
+	// adapter's default 30 seconds: a hosted runner killed it mid-hash and the
+	// envelope came back as process_terminated instead of a protocol frame.
+	$result:=$tool._decode(cs.KotobaWhisper._CLI.new("kotoba-cli"; $target).execute(New collection("check"; "--model"; $modelFolder); 300))
 	$report.folderArgument:=$result
 	If (Not($result.ok))
 		$report.success:=False
