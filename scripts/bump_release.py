@@ -74,6 +74,26 @@ def configuration(root, repository=None):
     return config
 
 
+def layout_cpp_source(root):
+    """Locate the C++ CLI entry point for either the template or the root layout.
+
+    The template keeps the CLI in ``cli/``; this destination builds the CLI from
+    the repository root (``CMakeLists.txt`` + ``Sources/``), which the release
+    surfaces must follow instead of requiring a non-existent ``cli/main.cpp``.
+    """
+    for relative in ("cli/main.cpp", "Sources/cli/main.cpp", "src/main.cpp"):
+        if (Path(root) / relative).is_file():
+            return relative
+    raise ValueError("missing supported CLI version surface: cpp entry point")
+
+
+def layout_cpp_cmake(root, cli):
+    for relative in ("cli/CMakeLists.txt", "CMakeLists.txt", "CMakeLists.txt"):
+        if (Path(root) / relative).is_file():
+            return relative
+    raise ValueError("missing supported CLI version surface: C++ CMakeLists.txt")
+
+
 def plan(root, version, repository=None):
     """Validate every surface before returning the complete in-memory write set."""
     root = Path(root).resolve()
@@ -129,7 +149,8 @@ def plan(root, version, repository=None):
         r'(?:\s*:\s*[^=\r\n]+|\s+string)?\s*=\s*")(?P<version>[^"\r\n]*)"')
     component = Path("component") / config["repository"]
     feature = config.get("feature_class", "Greeting")
-    source = {"go": "cli/main.go", "rust": "cli/src/main.rs", "cpp": "cli/main.cpp"}[config["language"]]
+    source = {"go": "cli/main.go", "rust": "cli/src/main.rs",
+              "cpp": layout_cpp_source(root)}[config["language"]]
     source_text = read(source)
     placeholders = {"go": ("%s",), "rust": ("{}",), "cpp": (")",)}[config["language"]]
     count = literal(source, protocol, placeholders=placeholders)
@@ -143,7 +164,11 @@ def plan(root, version, repository=None):
         if updates[source] == source_text:
             updates.pop(source)
         count += 1
-    if not count and not (config["language"] == "rust" and 'env!("CARGO_PKG_VERSION")' in source_text):
+    # A root-layout C++ CLI carries its version only in CMake, so the missing
+    # in-source literal is resolved by the language-specific surfaces below.
+    deferred = not count and not (
+        config["language"] == "rust" and 'env!("CARGO_PKG_VERSION")' in source_text)
+    if deferred and config["language"] != "cpp":
         raise ValueError(f"missing supported CLI version surface: {source}")
 
     if config["language"] == "rust":
@@ -164,9 +189,13 @@ def plan(root, version, repository=None):
             changed = re.sub(pattern, lambda m: m[0].replace('"' + old + '"', '"' + version + '"'), block[0])
             save(relative, before, before[:block.start()] + changed + before[block.end():])
     elif config["language"] == "cpp":
-        cmake = "cli/CMakeLists.txt"
-        literal(cmake, r'(?i:\bproject\(\s*' + re.escape(config["cli"])
-                + r'\s+VERSION\s+)(?P<version>[^\s)]+)')
+        cmake = layout_cpp_cmake(root, config["cli"])
+        # A root-layout CLI may name its CMake project differently from the
+        # executable, so accept any project identifier and keep the version.
+        project_name = re.escape(config["cli"]) if cmake.startswith("cli/") else r"[A-Za-z0-9_-]+"
+        if not literal(cmake, r'(?i:\bproject\(\s*' + project_name
+                       + r'\s+VERSION\s+)(?P<version>[^\s)]+)', required=True) and deferred:
+            raise ValueError(f"missing supported CLI version surface: {source}")
         # Combine independent CMake surfaces in memory if both are present.
         before = read(cmake)
         pattern = (r'(?i:\bset\(\s*(?:COMPONENT_VERSION|CLI_VERSION)\s+")'
