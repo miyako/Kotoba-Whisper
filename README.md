@@ -112,7 +112,7 @@ value returns `unsupported_architecture` before any process starts.
 | Method | Purpose |
 | --- | --- |
 | `new(target; options)` | `options.model` (Text path or `4D.Folder`), `options.language` (default `"ja"`), `options.timeout` (seconds, default 900) |
-| `version()` | Bundle identity: `{protocol:1, version:"0.1.0", engine:"ctranslate2"}` |
+| `version()` | Bundle identity: `{"protocol":1,"version":"0.1.0","engine":"ctranslate2"}` |
 | `check(options)` | Verify the model manifest: file list, sizes, SHA-256 |
 | `info(options)` | Manifest summary without loading the model |
 | `transcribe(audio; options)` | Transcribe one WAV file |
