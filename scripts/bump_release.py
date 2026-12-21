@@ -193,8 +193,11 @@ def plan(root, version, repository=None):
         # A root-layout CLI may name its CMake project differently from the
         # executable, so accept any project identifier and keep the version.
         project_name = re.escape(config["cli"]) if cmake.startswith("cli/") else r"[A-Za-z0-9_-]+"
+        # `project(<name> LANGUAGES C CXX VERSION x.y.z)` is as valid as
+        # `project(<name> VERSION x.y.z)`; the languages list sits in between.
         if not literal(cmake, r'(?i:\bproject\(\s*' + project_name
-                       + r'\s+VERSION\s+)(?P<version>[^\s)]+)', required=True) and deferred:
+                       + r'\b[^)\r\n]*?\bVERSION\s+)(?P<version>[^\s)]+)',
+                       required=True) and deferred:
             raise ValueError(f"missing supported CLI version surface: {source}")
         # Combine independent CMake surfaces in memory if both are present.
         before = read(cmake)
