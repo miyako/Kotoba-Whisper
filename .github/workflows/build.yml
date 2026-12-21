@@ -81,12 +81,12 @@ jobs:
         id: snapshot
         env:
           RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
-        run: python scripts/windows_signing.py snapshot
+        run: python scripts/windows_signing.py snapshot --target windows-x64
       - uses: actions/upload-artifact@v4
         id: unsigned
         with:
           name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/windows-unsigned/${{ steps.snapshot.outputs.cli }}.exe
+          path: build/windows-unsigned/windows-x64/${{ steps.snapshot.outputs.cli }}.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -116,6 +116,7 @@ jobs:
     env:
       RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
       WINDOWS_SIGNING: ${{ needs.preflight.outputs.windows_signing }}
+      WINDOWS_TARGET: windows-x64
       INPUT_UNSIGNED_ARTIFACT_ID: ${{ needs.windows_stage.outputs.artifact_id }}
       INPUT_UNSIGNED_ARTIFACT_DIGEST: ${{ needs.windows_stage.outputs.artifact_digest }}
       SIGNED_ARTIFACT_ID: ${{ needs.windows_sign.outputs.signed-artifact-id }}
@@ -151,11 +152,11 @@ jobs:
           merge-multiple: true
       - name: Validate unsigned Windows artifact remains unchanged
         if: needs.preflight.outputs.windows_signing == 'false'
-        run: python scripts/windows_signing.py finalize
+        run: python scripts/windows_signing.py finalize --target windows-x64
       - name: Verify central evidence, signature and signed CLI vectors
         if: needs.preflight.outputs.windows_signing == 'true'
         run: >-
-          python scripts/windows_signing.py finalize
+          python scripts/windows_signing.py finalize --target windows-x64
           --signed-artifact build/central-signed
       - uses: actions/upload-artifact@v4
         id: windows_release
@@ -165,15 +166,120 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows_arm_stage:
+    needs: [preflight, native]
+    runs-on: windows-11-arm
+    outputs:
+      artifact_id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact_digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - name: Disable autocrlf
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-arm64
+          path: build/windows-arm64
+      - name: Verify native Windows ARM64 build and stage its executable
+        id: snapshot
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
+        run: python scripts/windows_signing.py snapshot --target windows-arm64
+      - uses: actions/upload-artifact@v4
+        id: unsigned
+        with:
+          name: windows-arm-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-unsigned/windows-arm64/${{ steps.snapshot.outputs.cli }}.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  windows_arm_sign:
+    needs: [preflight, windows_arm_stage]
+    if: needs.preflight.outputs.windows_signing == 'true'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
+    with:
+      unsigned-artifact-id: ${{ needs.windows_arm_stage.outputs.artifact_id }}
+      unsigned-artifact-digest: ${{ needs.windows_arm_stage.outputs.artifact_digest }}
+
+  windows_arm_verify:
+    needs: [preflight, native, windows_arm_stage, windows_arm_sign]
+    if: >-
+      always() &&
+      needs.windows_arm_stage.result == 'success' &&
+      ((needs.preflight.outputs.windows_signing == 'true' && needs.windows_arm_sign.result == 'success') ||
+      (needs.preflight.outputs.windows_signing == 'false' && needs.windows_arm_sign.result == 'skipped'))
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      WINDOWS_SIGNING: ${{ needs.preflight.outputs.windows_signing }}
+      WINDOWS_TARGET: windows-arm64
+      INPUT_UNSIGNED_ARTIFACT_ID: ${{ needs.windows_arm_stage.outputs.artifact_id }}
+      INPUT_UNSIGNED_ARTIFACT_DIGEST: ${{ needs.windows_arm_stage.outputs.artifact_digest }}
+      SIGNED_ARTIFACT_ID: ${{ needs.windows_arm_sign.outputs.signed-artifact-id }}
+      SIGNED_ARTIFACT_DIGEST: ${{ needs.windows_arm_sign.outputs.signed-artifact-digest }}
+      GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
+      GITHUB_REPOSITORY_OWNER_ID: ${{ github.repository_owner_id }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Disable autocrlf
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-arm64
+          path: build/windows-arm64
+      - name: Download exact central signing output
+        if: needs.preflight.outputs.windows_signing == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.windows_arm_sign.outputs.signed-artifact-id }}
+          path: build/central-signed-arm
+          merge-multiple: true
+      - name: Validate unsigned Windows ARM64 artifact remains unchanged
+        if: needs.preflight.outputs.windows_signing == 'false'
+        run: python scripts/windows_signing.py finalize --target windows-arm64
+      - name: Verify central evidence, signature and signed CLI vectors
+        if: needs.preflight.outputs.windows_signing == 'true'
+        run: >-
+          python scripts/windows_signing.py finalize --target windows-arm64
+          --signed-artifact build/central-signed-arm
+      - uses: actions/upload-artifact@v4
+        id: windows_release
+        with:
+          name: cli-windows-arm-release
+          path: build/windows-arm64/*
+          if-no-files-found: error
+          retention-days: 7
+
   compile:
-    needs: [preflight, native, windows_verify]
+    needs: [preflight, native, windows_verify, windows_arm_verify]
     # A skipped windows_sign (unsigned policy) propagates its skip through the
     # dependency chain; require explicit need success so compilation still runs.
     if: >-
       always() &&
       needs.preflight.result == 'success' &&
       needs.native.result == 'success' &&
-      needs.windows_verify.result == 'success'
+      needs.windows_verify.result == 'success' &&
+      needs.windows_arm_verify.result == 'success'
     runs-on: macos-26
     env:
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
@@ -201,8 +307,25 @@ jobs:
         with:
           name: cli-windows-release
           path: build/windows-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-arm-release
+          path: build/windows-arm64
       - name: Download SHA-256-verified tool4D
         run: python scripts/ci_config.py download-tool4d
+      # The host fixture transcribes a real file: the model is downloaded from
+      # Hugging Face at a pinned revision and manifest-verified, never faked.
+      - name: Provision the pinned Kotoba-Whisper model for host acceptance
+        env:
+          KOTOBA_MODEL: ${{ runner.temp }}/models/kotoba-whisper-v2.1-fp32
+          KOTOBA_MODEL_REVISION: ${{ vars.KOTOBA_MODEL_REVISION }}
+        run: |
+          python -m pip install "huggingface_hub[cli]==0.26.2"
+          python scripts/prepare-model.py --download \
+            --model-dir "$KOTOBA_MODEL" --model-id kotoba-whisper-v2.1-fp32 \
+            ${KOTOBA_MODEL_REVISION:+--source-revision "$KOTOBA_MODEL_REVISION"}
+          python scripts/prepare-model.py --model-dir "$KOTOBA_MODEL" --check
+          echo "KOTOBA_MODEL=$KOTOBA_MODEL" >> "$GITHUB_ENV"
       - name: Build and accept unsigned component without Apple secrets
         if: needs.preflight.outputs.apple_signing == 'false'
         run: >-
@@ -230,6 +353,7 @@ jobs:
             dist/*.dmg
             dist/*-signing.json
             dist/*.acceptance.json
+            dist/cli-assets.json
           if-no-files-found: error
           retention-days: 7
       - name: Retain source, compiler and final-host diagnostics even on failure

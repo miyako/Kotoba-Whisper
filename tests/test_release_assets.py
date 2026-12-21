@@ -11,6 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import cli_assets
 import release_assets
 import test_delivery
 import test_host_runner
@@ -26,6 +27,8 @@ class ReleaseAssetsTests(unittest.TestCase):
         contract = self.root / "tests/host/contract.json"
         contract.parent.mkdir(parents=True)
         contract.write_text(json.dumps(test_host_runner.CONTRACT))
+        self.fixture.record_builds()
+        cli_assets.assemble(self.root)
         archive = self.fixture.package()
         self.evidence = archive.with_suffix(".acceptance.json")
         self.report = {
@@ -42,7 +45,10 @@ class ReleaseAssetsTests(unittest.TestCase):
                 "windows_signing": {"status": "not_run"},
             },
             "assets": [{"path": "dist/" + archive.name, "sha256": release_assets.sha256(archive),
-                        "bytes": archive.stat().st_size}],
+                        "bytes": archive.stat().st_size},
+                       *({"path": path.relative_to(self.root).as_posix(),
+                          "sha256": release_assets.sha256(path),
+                          "bytes": path.stat().st_size} for path in cli_assets.asset_paths(self.root))],
         }
         for target in release_assets.TARGETS:
             self.report["steps"]["cli_test_" + target] = {
@@ -65,8 +71,10 @@ class ReleaseAssetsTests(unittest.TestCase):
     def test_unsigned_exact_bytes_and_complete_contract_pass_without_secrets(self):
         with patch.dict("os.environ", {}, clear=True):
             assets = self.verify()
-        self.assertEqual([path.name for path in assets],
-                         ["example-component.zip", "example-component.acceptance.json"])
+        self.assertEqual([path.name for path in assets], [
+            "example-component.zip", "kotoba-cli-macos-universal.zip",
+            "kotoba-cli-windows-x64.zip", "kotoba-cli-windows-arm.zip",
+            "example-component.acceptance.json"])
 
     def test_false_finished_wrong_commit_and_source_shaped_host_are_rejected(self):
         original = copy.deepcopy(self.report)
@@ -263,9 +271,21 @@ class ReleaseAssetsTests(unittest.TestCase):
         self.report["assets"][0].update(
             sha256=release_assets.sha256(archive), bytes=archive.stat().st_size)
         self.report["artifact"] = self.report["assets"][0]
+        # Central signing replaces the executable itself, so the staged CLI asset
+        # is rebuilt from the signed bytes exactly as the pipeline does.
+        self.fixture.windows.write_bytes(signed_binary)
+        staged = self.root / "build/windows-x64/example-cli.exe"
+        staged.write_bytes(signed_binary)
+        manifest_path = staged.with_name("build-manifest.json")
+        status = json.loads(manifest_path.read_text())
+        status["binary_sha256"] = hashlib.sha256(signed_binary).hexdigest()
+        manifest_path.write_text(json.dumps(status))
+        cli_assets.assemble(self.root)
+        for asset, path in zip(self.report["assets"][1:4], cli_assets.asset_paths(self.root)):
+            asset.update(sha256=release_assets.sha256(path), bytes=path.stat().st_size)
         self.save()
         with patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(len(self.verify()), 2)
+            self.assertEqual(len(self.verify()), 5)
         signing["signed_artifact_metadata"]["digest"] = "0" * 64
         self.save()
         with self.assertRaisesRegex(ValueError, "artifact metadata"):
@@ -277,7 +297,7 @@ class ReleaseAssetsTests(unittest.TestCase):
         signing["unsigned_artifact_metadata"]["name"] = "windows-unsigned-arm64-789012-2"
         self.save()
         with patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(len(self.verify()), 2)
+            self.assertEqual(len(self.verify()), 5)
         for name in ("windows-unsigned-789012-2-arm64", "windows-signed-789012-2-ARM64",
                      "windows-signed-arm64-789012-2"):
             signing["signed_artifact_metadata"]["name"] = name
@@ -306,6 +326,23 @@ class ReleaseAssetsTests(unittest.TestCase):
             "signedFiles": [{"path": path, "verified": True} for path in (
                 "Resources/bin/macOS/example-cli", "Libraries/lib4d-arm64.dylib")],
         }
+        cli = self.root / "dist" / "kotoba-cli-macos-universal.zip"
+        submission = "12345678-1234-4321-8765-123456789abc"
+        proof["cliAsset"] = {
+            "path": "dist/" + cli.name, "sha256": release_assets.sha256(cli),
+            "signedFiles": [{"path": "example-cli", "verified": True}],
+            "notarization": {"status": "Accepted", "submissionUUID": submission},
+            "stapled": False,
+        }
+        record_path = self.root / "dist" / "cli-assets.json"
+        record = json.loads(record_path.read_text())
+        record["assets"][0].update({
+            "sha256": proof["cliAsset"]["sha256"], "bytes": cli.stat().st_size, "signed": True,
+            "notarization": {"status": "Accepted", "submissionUUID": submission, "stapled": False},
+        })
+        record_path.write_text(json.dumps(record))
+        self.report["assets"][1].update(
+            sha256=proof["cliAsset"]["sha256"], bytes=cli.stat().st_size)
         signing = dmg.with_name(name + "-signing.json")
         signing.write_text(json.dumps(proof))
         self.report["unsigned_artifact"] = {"path": "dist/" + name + ".zip", "sha256": "0" * 64}
@@ -321,7 +358,7 @@ class ReleaseAssetsTests(unittest.TestCase):
 
     def test_signed_publication_requires_proof_and_separate_final_host(self):
         signing, proof = self.signed_assets()
-        self.assertEqual(len(self.verify(signed=True)), 4)
+        self.assertEqual(len(self.verify(signed=True)), 7)
         original = copy.deepcopy(proof)
         for section, field, value in (
                 ("notarization", "status", "Rejected"), ("notarization", "submissionUUID", "bad"),

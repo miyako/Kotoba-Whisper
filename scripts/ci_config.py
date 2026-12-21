@@ -20,7 +20,7 @@ from initialize import validate as validate_initialization
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = ("macos-x64", "macos-arm64", "windows-x64")
+TARGETS = ("macos-x64", "macos-arm64", "windows-x64", "windows-arm64")
 TOOL4D_DOWNLOAD_HOSTS = {"resources-download.4d.com", "builds2.4d.com"}
 SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 
@@ -83,7 +83,7 @@ def load_config(root=ROOT, *, initialized=False, repository=None, tag=None):
 def matrix(config):
     if not config["initialized"]:
         return {"include": []}
-    runners = ("macos-15-intel", "macos-26", "windows-2022")
+    runners = ("macos-15-intel", "macos-26", "windows-2022", "windows-11-arm")
     return {"include": [
         {"target": target, "runner": runner, "language": config["language"]}
         for target, runner in zip(TARGETS, runners)
@@ -99,22 +99,25 @@ def assemble(root=ROOT):
         raise ValueError("resource assembly destination must not traverse symlinks")
     mac = destination / "macOS" / config["cli"]
     windows = destination / "Windows" / (config["cli"] + ".exe")
-    inputs = [root / "build" / target / (config["cli"] + (".exe" if target == "windows-x64" else ""))
+    windows_arm = destination / "WindowsARM" / (config["cli"] + ".exe")
+    inputs = [root / "build" / target / (config["cli"] + (".exe" if target.startswith("windows") else ""))
               for target in TARGETS]
     if not all(path.is_file() and not path.is_symlink() for path in inputs):
-        raise ValueError("all three native build artifacts are required")
+        raise ValueError("all four native build artifacts are required")
     for target, path in zip(TARGETS, inputs):
         verify(root, target, path)
     mac.parent.mkdir(parents=True, exist_ok=True)
     windows.parent.mkdir(parents=True, exist_ok=True)
+    windows_arm.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["lipo", "-create", str(inputs[0]), str(inputs[1]), "-output", str(mac)], check=True)
     # One architecture per call: lipo on macOS 27 parses a second architecture
     # after -verify_arch as another input file ("requires exactly one input file").
     for arch in ("x86_64", "arm64"):
         subprocess.run(["lipo", str(mac), "-verify_arch", arch], check=True)
     mac.chmod(0o755)
-    shutil.copyfile(inputs[2], windows)
-    windows.chmod(0o755)
+    for source, target_path in ((inputs[2], windows), (inputs[3], windows_arm)):
+        shutil.copyfile(source, target_path)
+        target_path.chmod(0o755)
     from generate_icons import generate as copy_icons
     copy_icons(root)  # logo.png/logo.svg from assets/ into the same Resources folder
     return destination
@@ -346,6 +349,7 @@ def main():
                     stream.write(f"matrix={value}\n")
                     stream.write(f"initialized={str(config['initialized']).lower()}\n")
                     stream.write(f"language={config['language'] or 'none'}\n")
+                    stream.write(f"cli={config['cli'] or 'none'}\n")
         elif args.command == "assemble":
             destination = assemble(args.root)
             print(destination)

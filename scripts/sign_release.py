@@ -14,6 +14,7 @@ itself cannot be stapled. The caller must still run the real compiled host test.
 import argparse
 import base64
 import binascii
+import io
 from contextlib import contextmanager
 import hashlib
 import json
@@ -387,7 +388,7 @@ def submission_uuid(value):
     return str(parsed)
 
 
-def notarize(commands, dmg, secrets):
+def notarize(commands, dmg, secrets, *, staple=True):
     command_error = None
     try:
         out, _ = commands.run("notarytool submit", [
@@ -433,6 +434,10 @@ def notarize(commands, dmg, secrets):
         raise SigningError(redact(prefix + "notarytool: status is not Accepted; " + "; ".join(details), secrets))
     if command_error:
         raise command_error
+    if not staple:
+        # A ZIP of a bare executable cannot carry a staple; Gatekeeper checks
+        # the recorded submission online instead.
+        return identifier
     commands.run("DMG staple", [XCRUN, "stapler", "staple", dmg])
     commands.run("DMG staple validate", [XCRUN, "stapler", "validate", dmg])
     return identifier
@@ -567,12 +572,27 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
             identifier = notarize(commands, dmg, secrets)
             signature(commands, dmg, secrets["NOTARYTOOL_TEAM_ID"], runtime=False)
             final_zip = zip_from_mount(commands, dmg, scratch, staged, relative_paths, secrets, config)
+            # The standalone CLI asset carries the same signed universal binary.
+            # A bare executable cannot be stapled, so a ZIP container is submitted
+            # to notarytool and Gatekeeper validates the recorded hash online.
+            cli_name = "kotoba-cli-macos-universal.zip"
+            cli_zip = scratch / cli_name
+            cli_stream = io.BytesIO()
+            package_component.write_zip(cli_stream, [(config["cli"], mac.read_bytes(), 0o755)])
+            cli_zip.write_bytes(cli_stream.getvalue())
+            cli_identifier = notarize(commands, cli_zip, secrets, staple=False)
             proof = {
                 "schema": 1, "version": config["version"], "sourceSHA": source_sha.lower(),
                 "releaseTag": tag,
                 "unsignedCompileInputSHA256": digest, "unsignedZIPHashSHA256": unsigned_hash,
                 "signedFiles": [{"path": path, "verified": True} for path in relative_paths],
                 "notarization": {"status": "Accepted", "submissionUUID": identifier},
+                "cliAsset": {
+                    "path": "dist/" + cli_name, "sha256": sha256(cli_zip),
+                    "signedFiles": [{"path": config["cli"], "verified": True}],
+                    "notarization": {"status": "Accepted", "submissionUUID": cli_identifier},
+                    "stapled": False,
+                },
                 "dmg": {"stapled": True, "validated": True, "sha256": sha256(dmg)},
                 "zip": {"sha256": sha256(final_zip), "stapled": False,
                         "notarizedViaDMG": True, "origin": "final-mounted-accepted-DMG"},
@@ -589,7 +609,7 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
         if sha256(unsigned) != unsigned_hash:
             raise SigningError("unsigned input ZIP changed during signing")
         artifacts = [(source.name, source.read_bytes(), stat.S_IMODE(source.stat().st_mode))
-                     for source in (dmg, proof_file, final_zip)]
+                     for source in (dmg, proof_file, final_zip, cli_zip)]
     # No intermediate certificate/keychain/mount/workspace remains at delivery.
     pending = []
     try:
@@ -604,6 +624,21 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
     finally:
         for source, _ in pending:
             source.unlink(missing_ok=True)
+    record_path = root / "dist" / "cli-assets.json"
+    if not record_path.is_file() or record_path.is_symlink():
+        raise SigningError("dist/cli-assets.json is required before signing the CLI asset")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    entries = record.get("assets")
+    if (not isinstance(entries, list) or not entries
+            or entries[0].get("path") != "dist/kotoba-cli-macos-universal.zip"):
+        raise SigningError("dist/cli-assets.json does not start with the macOS CLI asset")
+    cli_bytes = (root / "dist" / "kotoba-cli-macos-universal.zip").read_bytes()
+    entries[0].update({
+        "sha256": hashlib.sha256(cli_bytes).hexdigest(), "bytes": len(cli_bytes),
+        "signed": True,
+        "notarization": {"status": "Accepted", "submissionUUID": cli_identifier, "stapled": False},
+    })
+    record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print("Apple notarization Accepted: " + ", ".join("dist/" + name for name, _, _ in artifacts))
     return proof
 

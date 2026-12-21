@@ -18,6 +18,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import sign_release as signing
+import build_provenance
+import ci_config
+import cli_assets
 import package_component
 import test_delivery as delivery
 
@@ -141,6 +144,8 @@ class SigningTests(unittest.TestCase):
         (component / "Project/example-component.4DProject").rename(component / "Project/AdoptionTest.4DProject")
         (component / "Resources/bin/macOS/example-cli").rename(component / "Resources/bin/macOS/adoption-cli")
         (component / "Resources/bin/Windows/example-cli.exe").rename(component / "Resources/bin/Windows/adoption-cli.exe")
+        (component / "Resources/bin/WindowsARM/example-cli.exe").rename(
+            component / "Resources/bin/WindowsARM/adoption-cli.exe")
         (component / "Project/Sources/settings.4DSettings").write_text(
             '<preferences><com.4d><general component_classStore_name="AdoptionTest"/></com.4d></preferences>')
         (component / "Project/Sources/catalog.4DCatalog").write_text('<base name="AdoptionTest"/>')
@@ -155,6 +160,15 @@ class SigningTests(unittest.TestCase):
         self.fixture = fixture
         self.policy = self.root / "release-policy.json"
         self.policy.write_text('{"schema":1,"apple_notarized_versions":["0.1.0"]}')
+        for target in ci_config.TARGETS:
+            executable = self.root / "build" / target / (
+                "adoption-cli" + (".exe" if target.startswith("windows") else ""))
+            executable.parent.mkdir(parents=True, exist_ok=True)
+            executable.write_bytes(
+                delivery.synthetic_pe(0x8664 if target == "windows-x64" else 0xAA64)
+                if target.startswith("windows") else delivery.synthetic_universal())
+            build_provenance.record(self.root, target, executable, True, "synthetic test")
+        cli_assets.assemble(self.root)
         self.unsigned = package_component.package(
             self.root, repository="miyako/AdoptionTest", tag="0.1.0")
         self.original_zip = self.unsigned.read_bytes()

@@ -147,13 +147,15 @@ class ReleaseRefTests(unittest.TestCase):
         self.assertNotIn("workflow run", bump)
         self.assertEqual(ci.count("uses: actions/checkout@v4"), 3)
         self.assertEqual(ci.count("ref: ${{ inputs.source_sha || github.sha }}"), 3)
-        self.assertEqual(ci.count("&& !inputs.release_call"), 4)
+        self.assertEqual(ci.count("&& !inputs.release_call"), 5)
         self.assertIn("workflow_dispatch:", ci)
         self.assertIn("workflow_dispatch:", release)
         self.assertIn("fetch-depth: 0", release)
         self.assertIn("source_sha: ${{ needs.preflight.outputs.source_sha }}", release)
         self.assertIn("release_call: true", release)
-        self.assertEqual(release.count("ref: ${{ needs.preflight.outputs.source_sha }}"), 4)
+        # Two native Windows chains (x64 and ARM64) each check out the dispatch SHA
+        # in their stage and verify jobs, plus compile and publish.
+        self.assertEqual(release.count("ref: ${{ needs.preflight.outputs.source_sha }}"), 6)
         self.assertEqual(release.count('validate --release --tag "$RELEASE_TAG"'), 2)
         self.assertIn('--tool4d .tools/tool4d.app/Contents/MacOS/tool4d --tag "$RELEASE_TAG"', release)
         self.assertIn("--create-tag --publish", release)

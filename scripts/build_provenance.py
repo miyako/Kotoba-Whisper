@@ -17,9 +17,21 @@ def source_digest(root):
     # Sort by the ordinal POSIX path string: sorting Path objects directly is
     # case-insensitive on Windows and case-sensitive elsewhere, which made the
     # same checkout hash differently per platform (vendored mixed-case names).
-    files += sorted((path for path in (root / "cli").rglob("*")
-                     if path.is_file() and path.relative_to(root / "cli").parts[0] not in {"target", "build"}),
-                    key=lambda path: path.relative_to(root).as_posix())
+    # A destination may keep the CLI in `cli/` (template starter layout) or, as
+    # this repository does, build the native CLI from the repository root.
+    if (root / "cli").is_dir():
+        inputs = [path for path in (root / "cli").rglob("*")
+                  if path.is_file() and path.relative_to(root / "cli").parts[0] not in {"target", "build"}]
+    else:
+        inputs = [root / "CMakeLists.txt"]
+        for name in ("Sources", "include", "third_party", "cmake"):
+            if (root / name).is_dir():
+                inputs += [path for path in (root / name).rglob("*") if path.is_file()]
+        for name in ("scripts/prepare-dependency.py", "scripts/prepare-model.py"):
+            if (root / name).is_file():
+                inputs.append(root / name)
+        inputs = [path for path in inputs if path.is_file()]
+    files += sorted(inputs, key=lambda path: path.relative_to(root).as_posix())
     digest = hashlib.sha256()
     for path in files:
         if any(parent.is_symlink() for parent in [path, *path.parents]):

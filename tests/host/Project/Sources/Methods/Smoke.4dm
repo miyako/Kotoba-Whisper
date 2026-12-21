@@ -3,10 +3,10 @@ var $ignored : Integer
 var $parameter; $name; $target : Text
 var $folderPath : Text
 var $request; $result; $report : Object
-var $tool : cs.TemplateCLI.Greeting
-var $requestFile; $statusFile : 4D.File
+var $tool : cs.KotobaWhisper.Transcriber
+var $requestFile; $statusFile; $audioFile : 4D.File
+var $modelFolder : 4D.Folder
 var $renamedExecutable : 4D.File
-var $cases : Collection
 var $invalid : Variant
 var HOST_StatusFile : 4D.File
 var HOST_Phase : Text
@@ -32,9 +32,19 @@ $target:="macOS-universal"
 If (Is Windows)
 	$target:="Windows-x64"
 End if
-$tool:=cs.TemplateCLI.Greeting.new($target)
-$cases:=New collection("world"; "path with spaces"; "quote \" and \\ slash"; "line\nbreak"; "日本語"; "$() ; & % !")
-$report:=New object("success"; True; "finished"; False; "cases"; New collection)
+// The model is not redistributed with the component: the host supplies the
+// prepared directory, and the component only validates and forwards it.
+$modelFolder:=Null
+If (Value type($request.model)=Is text)
+	If (Is Windows)
+		$modelFolder:=Folder($request.model; fk platform path)
+	Else
+		$modelFolder:=Folder($request.model; fk posix path)
+	End if
+End if
+$tool:=cs.KotobaWhisper.Transcriber.new($target; New object("model"; $modelFolder; "timeout"; 600))
+$audioFile:=Folder("/PACKAGE").folder("fixtures").file("ja.wav")
+$report:=New object("success"; True; "finished"; False; "cases"; New collection; "failed"; New collection)
 $report.compiled:=$tool._cli.compiled
 HOST_Phase:="renamed executable"
 If (Is Windows)
@@ -42,131 +52,203 @@ If (Is Windows)
 Else
 	$renamedExecutable:=File($request.executable; fk posix path)
 End if
-$report.renamedExecutable:=cs.TemplateCLI._Process.new().execute($renamedExecutable; New collection("--version"))
+$report.renamedExecutable:=cs.KotobaWhisper._Process.new().execute($renamedExecutable; New collection("--version"))
 If (Not($report.renamedExecutable.ok))
 	$report.success:=False
+	$report.failed.push("F1")
 End if
-HOST_Phase:="feature cases"
 If ($request.expectCompiled#$report.compiled)
 	$report.success:=False
+	$report.failed.push("F2")
 End if
-For each ($name; $cases)
-	$result:=$tool.greet($name)
-	$report.cases.push($result)
-	If (Not($result.ok))
+HOST_Phase:="model presence"
+If ($modelFolder=Null)
+	$report.success:=False
+	$report.failed.push("F3")
+	$report.error:="the host test requires a prepared model directory (request.model)"
+End if
+HOST_Phase:="feature cases"
+If ($modelFolder#Null)
+	If (Not($audioFile.exists))
 		$report.success:=False
+		$report.failed.push("F4")
+		$report.error:="bundled fixture audio is missing: "+$audioFile.path
 	Else
-		If ($result.value.message#("Hello, "+$name+"!"))
+		$result:=$tool.transcribe($audioFile; Null)
+		$report.cases.push($result)
+		If (Not($result.ok))
 			$report.success:=False
+			$report.failed.push("F5")
+		Else
+			If (Value type($result.value.text)#Is text)
+				$report.success:=False
+				$report.failed.push("F6")
+			Else
+				If ($result.value.text="")
+					$report.success:=False
+					$report.failed.push("F7")
+				End if
+			End if
+			If (Value type($result.value.segments)#Is collection)
+				$report.success:=False
+				$report.failed.push("F8")
+			End if
 		End if
 	End if
-End for each
-$result:=$tool.greet("")
-$report.invalid:=$result
-If ($result.ok | ($result.exitCode#2))
-	$report.success:=False
 End if
+HOST_Phase:="version"
 $result:=$tool.version()
 $report.version:=$result
 If (Not($result.ok))
 	$report.success:=False
+	$report.failed.push("F9")
 Else
 	If ($result.value.version#"0.1.0")
 		$report.success:=False
+		$report.failed.push("F10")
 	End if
 End if
+HOST_Phase:="model check"
+If ($modelFolder#Null)
+	$result:=$tool.check(Null)
+	$report.check:=$result
+	If (Not($result.ok))
+		$report.success:=False
+		$report.failed.push("F11")
+	End if
+End if
+HOST_Phase:="missing model"
+$result:=cs.KotobaWhisper.Transcriber.new($target; Null).transcribe($audioFile; Null)
+$report.missingModel:=$result
+If ($result.ok | ($result.error.code#"invalid_argument"))
+	$report.success:=False
+	$report.failed.push("F12")
+End if
+HOST_Phase:="missing audio"
+$result:=$tool.transcribe(File("/nonexistent/audio.wav"; fk posix path); Null)
+$report.missingAudio:=$result
+If ($result.ok | ($result.error.code#"invalid_argument"))
+	$report.success:=False
+	$report.failed.push("F13")
+End if
 HOST_Phase:="missing executable"
-$result:=cs.TemplateCLI._CLI.new("missing-cli"; $target).execute(New collection("--version"))
+$result:=cs.KotobaWhisper._CLI.new("missing-cli"; $target).execute(New collection("--version"))
 $report.missing:=$result
 If ($result.error.code#"missing_executable")
 	$report.success:=False
+	$report.failed.push("F14")
 End if
-$result:=cs.TemplateCLI.Greeting.new("unsupported-arm-target").version()
+$result:=cs.KotobaWhisper.Transcriber.new("unsupported-arm-target"; Null).version()
 $report.unsupported:=$result
 If ($result.error.code#"unsupported_architecture")
 	$report.success:=False
+	$report.failed.push("F15")
 End if
 HOST_Phase:="launch failure"
-$result:=cs.TemplateCLI._Process.new().execute($requestFile; New collection)
+$result:=cs.KotobaWhisper._Process.new().execute($requestFile; New collection)
 $report.launch:=$result
 If ($result.error.code#"launch_failed")
 	$report.success:=False
+	$report.failed.push("F16")
 End if
 HOST_Phase:="malformed protocol"
-$result:=$tool._decode(New object("ok"; True; "stdout"; "not json"; "stderr"; ""; "exitCode"; 0); "message")
+$result:=$tool._decode(New object("ok"; True; "stdout"; "not json"; "stderr"; ""; "exitCode"; 0))
 $report.protocol:=$result
 If ($result.error.code#"invalid_protocol")
 	$report.success:=False
+	$report.failed.push("F17")
 End if
 $report.protocolTypes:=New collection
-For each ($name; New collection("{\"protocol\":true,\"message\":\"invalid\"}"; "{\"protocol\":false,\"message\":\"invalid\"}"))
-	$result:=$tool._decode(New object("ok"; True; "stdout"; $name; "stderr"; ""; "exitCode"; 0); "message")
+For each ($name; New collection("{\"protocol\":true,\"version\":\"0.1.0\"}"; "{\"protocol\":false,\"version\":\"0.1.0\"}"))
+	$result:=$tool._decode(New object("ok"; True; "stdout"; $name; "stderr"; ""; "exitCode"; 0))
 	$report.protocolTypes.push($result)
 	If ($result.ok | ($result.error.code#"invalid_protocol"))
 		$report.success:=False
+		$report.failed.push("F18")
 	End if
 End for each
-$result:=$tool._decode(New object("ok"; True; "stdout"; "{\"protocol\":null,\"message\":\"invalid\"}"; "stderr"; ""; "exitCode"; 0); "message")
+$result:=$tool._decode(New object("ok"; True; "stdout"; "{\"protocol\":null,\"version\":\"0.1.0\"}"; "stderr"; ""; "exitCode"; 0))
 $report.protocolNull:=$result
 If ($result.ok | ($result.error.code#"invalid_protocol"))
 	$report.success:=False
+	$report.failed.push("F19")
 End if
 $report.protocolScalars:=New collection
 For each ($name; New collection("true"; "false"; "null"; "1"; "[]"))
-	$result:=$tool._decode(New object("ok"; True; "stdout"; $name; "stderr"; ""; "exitCode"; 0); "message")
+	$result:=$tool._decode(New object("ok"; True; "stdout"; $name; "stderr"; ""; "exitCode"; 0))
 	$report.protocolScalars.push($result)
 	If ($result.ok | ($result.error.code#"invalid_protocol"))
 		$report.success:=False
+		$report.failed.push("F20")
 	End if
 End for each
-HOST_Phase:="File argument"
-$result:=cs.TemplateCLI._CLI.new("component-cli"; $target).execute(New collection("greet"; "--name"; $requestFile))
-$report.fileArgument:=$result
-If (Not($result.ok))
+$result:=$tool._decode(New object("ok"; True; "stdout"; "{\"protocol\":1,\"ok\":false,\"message\":\"invalid\"}"; "stderr"; ""; "exitCode"; 0))
+$report.protocolFailure:=$result
+If ($result.ok | ($result.error.code#"cli_error"))
 	$report.success:=False
+	$report.failed.push("F21")
+End if
+HOST_Phase:="File argument"
+$result:=cs.KotobaWhisper._CLI.new("kotoba-cli"; $target).execute(New collection("models"; "info"; "--model"; $audioFile))
+$report.fileArgument:=$result
+If ($result.error.code#"cli_error")
+	$report.success:=False
+	$report.failed.push("F22")
 Else
-	If (JSON Parse($result.stdout).message#("Hello, "+$parameter+"!"))
-		$report.success:=False
+	// The diagnostic must echo the offending path, which proves the File argument
+	// reached the CLI verbatim. macOS receives a POSIX path, Windows a platform path.
+	$report.audioPath:=New object("platform"; $audioFile.platformPath; "posix"; Convert path system to POSIX($audioFile.platformPath))
+	If (Position($audioFile.platformPath; $result.stderr; *)=0)
+		If (Position(Convert path system to POSIX($audioFile.platformPath); $result.stderr; *)=0)
+			$report.success:=False
+			$report.failed.push("F23")
+		End if
 	End if
 End if
 $report.rejectedArguments:=New collection
 HOST_Phase:="scalar arguments"
 For each ($invalid; New collection(123; 1.25; True; False; Null; Current date; Current time; New collection; New object))
-	$result:=cs.TemplateCLI._Process.new().execute($requestFile; New collection($invalid))
+	$result:=cs.KotobaWhisper._Process.new().execute($requestFile; New collection($invalid))
 	$report.rejectedArguments.push(New object("type"; Value type($invalid); "result"; $result))
 	If ($result.ok | ($result.error.code#"invalid_argument"))
 		$report.success:=False
+		$report.failed.push("F24")
 	End if
 End for each
 $report.rejectedNul:=New collection
 HOST_Phase:="NUL arguments"
 For each ($name; New collection(Char(0)+"prefix"; "middle"+Char(0)+"suffix"; "trailing"+Char(0)))
-	$result:=cs.TemplateCLI._Process.new().execute($requestFile; New collection($name))
+	$result:=cs.KotobaWhisper._Process.new().execute($requestFile; New collection($name))
 	$report.rejectedNul.push($result)
 	If ($result.ok | ($result.error.code#"invalid_argument"))
 		$report.success:=False
+		$report.failed.push("F25")
 	End if
 End for each
-$report.missingFile:=cs.TemplateCLI._Process.new().execute(Null; New collection)
-$report.missingArguments:=cs.TemplateCLI._Process.new().execute($requestFile; Null)
+$report.missingFile:=cs.KotobaWhisper._Process.new().execute(Null; New collection)
+$report.missingArguments:=cs.KotobaWhisper._Process.new().execute($requestFile; Null)
 If ($report.missingFile.ok | ($report.missingFile.error.code#"invalid_argument"))
 	$report.success:=False
+	$report.failed.push("F26")
 End if
 If ($report.missingArguments.ok | ($report.missingArguments.error.code#"invalid_argument"))
 	$report.success:=False
+	$report.failed.push("F27")
 End if
 HOST_Phase:="Folder argument"
-$result:=cs.TemplateCLI._CLI.new("component-cli"; $target).execute(New collection("greet"; "--name"; $requestFile.parent))
-$report.folderArgument:=$result
-$folderPath:=$requestFile.parent.path
-If (Is Windows)
-	$folderPath:=$requestFile.parent.platformPath
-End if
-If (Not($result.ok))
-	$report.success:=False
-Else
-	If (JSON Parse($result.stdout).message#("Hello, "+$folderPath+"!"))
+If ($modelFolder#Null)
+	// Passing the 4D.Folder itself proves the adapter converts an object to its
+	// platform path; the manifest summary shows the same model was read.
+	$result:=$tool._decode(cs.KotobaWhisper._CLI.new("kotoba-cli"; $target).execute(New collection("check"; "--model"; $modelFolder)))
+	$report.folderArgument:=$result
+	If (Not($result.ok))
 		$report.success:=False
+		$report.failed.push("F28")
+	Else
+		If ($result.value.modelId#"kotoba-whisper-v2.1-fp32")
+			$report.success:=False
+			$report.failed.push("F29")
+		End if
 	End if
 End if
 $report.finished:=True

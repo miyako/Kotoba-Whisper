@@ -8,6 +8,10 @@ import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".github/skills/4d-cli-component/SKILL.md"
+# The template's README documents template adoption. An initialized destination
+# replaces it with documentation for its own 4D developers, so those README
+# assertions only apply while the repository is still the template.
+TEMPLATE = not json.loads((ROOT / "template.json").read_text(encoding="utf-8"))["initialized"]
 
 
 class PlaybookTests(unittest.TestCase):
@@ -57,13 +61,16 @@ class PlaybookTests(unittest.TestCase):
 
     def test_release_guides_distinguish_prefix_free_semver_from_follow4d(self):
         reference = "https://blog.4d.com/follow-4d-version-a-smarter-way-to-manage-your-dependencies/"
-        for source in (ROOT / "AGENTS.md", ROOT / "README.md", SKILL):
+        sources = (ROOT / "AGENTS.md", ROOT / "README.md", SKILL) if TEMPLATE else (
+            ROOT / "AGENTS.md", SKILL)
+        for source in sources:
             text = source.read_text(encoding="utf-8")
             with self.subTest(source=source.relative_to(ROOT)):
                 for required in ("prefix-free", "v0.1.0", "20.2.3", "20R3.2", reference):
                     self.assertIn(required, text)
                 self.assertNotIn("--tag v0.1.0", text)
-        self.assertIn('"tag": "0.1.0"', (ROOT / "README.md").read_text())
+        if TEMPLATE:
+            self.assertIn('"tag": "0.1.0"', (ROOT / "README.md").read_text())
 
     def test_credential_setup_matches_optional_signed_workflow(self):
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
@@ -77,14 +84,16 @@ class PlaybookTests(unittest.TestCase):
         guide = (ROOT / "AGENTS.md").read_text()
         for name in names:
             self.assertIn(name, guide)
-        for source in (ROOT / "README.md", SKILL):
+        for source in ((ROOT / "README.md", SKILL) if TEMPLATE else (SKILL,)):
             text = source.read_text()
             self.assertIn("user-owned-credential-setup-and-reuse", text)
             self.assertIn("scripts/set-release-secrets.sh", text)
             self.assertNotIn("~/.copilot/skills/add-release-secrets-to-repo", text)
 
     def test_canonical_contract_and_bounded_handoff_are_discoverable(self):
-        for source in (ROOT / "AGENTS.md", ROOT / "README.md", SKILL):
+        sources = (ROOT / "AGENTS.md", ROOT / "README.md", SKILL) if TEMPLATE else (
+            ROOT / "AGENTS.md", SKILL)
+        for source in sources:
             text = source.read_text()
             with self.subTest(source=source):
                 self.assertIn("workflow-contract.json", text)

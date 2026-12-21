@@ -12,6 +12,7 @@ from build_provenance import commit, sha256, verify
 from ci_config import ROOT, TARGETS, assemble, load_config, require_tool4d_host
 from compile_component import compile_component
 from package_component import package, unpack_for_test, validate_compile
+import cli_assets
 from release_assets import verify_signing_proof, verify_windows_signing
 from sign_release import release_policies
 from test_4d import test_4d
@@ -31,7 +32,8 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         "windows_signing_required": False,
         "steps": {name: {"status": "not_run", "reason": "not exercised"} for name in (
             *("cli_test_" + target for target in TARGETS), "assembly", "source_host",
-            "compile", "package", "unsigned_compiled_host", "compiled_host", "native_intel_4d", "windows_4d",
+            "compile", "package", "cli_assets", "unsigned_compiled_host", "compiled_host",
+            "native_intel_4d", "windows_4d",
             "signing", "signing_proof", "windows_signing", "release_download")},
     }
 
@@ -63,7 +65,7 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         report["tool4d"] = {"version": version.stdout.strip(), "binary_sha256": sha256(tool)}
         for target in TARGETS:
             executable = root / "build" / target / (config["cli"] + (
-                ".exe" if target == "windows-x64" else ""))
+                ".exe" if target.startswith("windows") else ""))
             manifest = verify(root, target, executable)
             if manifest.get("execution") != "passed":
                 raise ValueError("hosted acceptance requires native CLI execution: " + target)
@@ -79,7 +81,8 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         step("compile", lambda: compile_component(root, tool))
         archive = step("package", lambda: package(
             root, repository=repository, tag=tag or config["version"]))
-        assets = [archive]
+        step("cli_assets", lambda: cli_assets.assemble(root))
+        assets = [archive, *cli_assets.asset_paths(root)]
         if require_apple_signing:
             unsigned_hash = sha256(archive)
             unsigned = step("unsigned_compiled_host", lambda: test_4d(

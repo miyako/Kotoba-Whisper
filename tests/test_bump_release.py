@@ -19,11 +19,15 @@ import rename_feature
 
 class BumpReleaseTests(unittest.TestCase):
     def setUp(self):
+        if json.loads((ROOT / "template.json").read_text())["initialized"]:
+            self.skipTest("fresh-template release fixtures require retained cli-starters/")
         self.root = ROOT / (".bump-release-test-" + uuid.uuid4().hex)
         self.root.mkdir()
         self.addCleanup(shutil.rmtree, self.root)
-        for name in ("component", "cli-starters", "tests/host", ".github/workflows", "scripts", "tooling"):
-            shutil.copytree(ROOT / name, self.root / name)
+        for name in ("component", "cli-starters", "cli", "Sources", "include", "third_party",
+                     "tests/host", ".github/workflows", "scripts", "tooling"):
+            if (ROOT / name).is_dir():
+                shutil.copytree(ROOT / name, self.root / name)
         for name in ("template.json", "package.json", "README.md", "release-policy.json", "workflow-contract.json"):
             shutil.copy2(ROOT / name, self.root / name)
         shutil.copy2(ROOT / "tests/test_cli.py", self.root / "tests/test_cli.py")

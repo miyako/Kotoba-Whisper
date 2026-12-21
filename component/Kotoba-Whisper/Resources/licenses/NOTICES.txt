@@ -1,0 +1,35 @@
+Kotoba-Whisper 4D component: bundled third-party notices
+
+This component ships a native command-line executable, kotoba-cli, in
+Resources/bin/. It is statically linked: the archives delivered by the release
+workflow do not contain CTranslate2, jsoncpp or runtime dynamic libraries next
+to the executable. The notices in this folder cover the code that is compiled
+into it.
+
+Component and CLI source code
+  Kotoba-Whisper        MIT          see LICENSE in the component root
+
+Compiled into kotoba-cli
+  CTranslate2 4.8.4     MIT          CTranslate2-LICENSE.txt
+  jsoncpp 1.9.6         MIT          jsoncpp-LICENSE.txt
+  spdlog (vendored by CTranslate2)    spdlog-LICENSE.txt
+  cpu_features (vendored by CTranslate2)  cpu_features-LICENSE.txt
+  ruy (x86_64 builds only, vendored by CTranslate2)  ruy-LICENSE.txt
+  miniaudio (vendored copy)           miniaudio-LICENSE.txt
+
+Language runtime
+  Apple libc++ is statically linked into the macOS executables.
+  Apple-libcxx-NOTICE.txt
+  The Microsoft Visual C++ runtime is statically linked (/MT) into the Windows
+  executables. MSVC-RUNTIME-NOTICE.txt
+
+Not included in the component archive
+  The Kotoba-Whisper v2.1 model weights (CTranslate2 FP32 conversion) are
+  downloaded separately by the developer who deploys the component. They are
+  not redistributed here and remain subject to their own upstream terms.
+  tool4d, the 4D compiler used to build this component, is separately licensed
+  by 4D SAS and is not bundled.
+
+This list documents the libraries compiled into the delivered executables. It is
+not a legal audit; review the upstream projects before redistributing modified
+builds.

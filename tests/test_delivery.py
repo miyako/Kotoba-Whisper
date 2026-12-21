@@ -35,12 +35,12 @@ def synthetic_universal():
     return bytes(result)
 
 
-def synthetic_pe():
+def synthetic_pe(cpu=0x8664):
     result = bytearray(128)
     result[:2] = b"MZ"
     struct.pack_into("<I", result, 0x3C, 64)
     result[64:68] = b"PE\0\0"
-    struct.pack_into("<H", result, 68, 0x8664)
+    struct.pack_into("<H", result, 68, cpu)
     struct.pack_into("<H", result, 88, 0x20B)
     return bytes(result)
 
@@ -160,7 +160,9 @@ class DeliveryTests(unittest.TestCase):
         (documentation / "Example.md").write_text("Documentation\n", encoding="utf-8")
         self.mac = self.component / "Resources" / "bin" / "macOS" / "example-cli"
         self.windows = self.component / "Resources" / "bin" / "Windows" / "example-cli.exe"
-        for path, content in ((self.mac, synthetic_universal()), (self.windows, synthetic_pe())):
+        self.windows_arm = self.component / "Resources" / "bin" / "WindowsARM" / "example-cli.exe"
+        for path, content in ((self.mac, synthetic_universal()), (self.windows, synthetic_pe()),
+                              (self.windows_arm, synthetic_pe(0xAA64))):
             path.parent.mkdir(parents=True)
             path.write_bytes(content)
         resources = self.component / "Resources"
@@ -192,6 +194,18 @@ class DeliveryTests(unittest.TestCase):
         self.status["output_sha256"] = output_digest(self.component)
         self.marker.write_text(json.dumps(self.status), encoding="utf-8")
 
+    def record_builds(self):
+        """Record natively tested artifacts for every target, as CI would."""
+        for target in ci_config.TARGETS:
+            name = self.config["cli"] + (".exe" if target.startswith("windows") else "")
+            path = self.root / "build" / target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(
+                synthetic_pe(0x8664 if target == "windows-x64" else 0xAA64)
+                if target.startswith("windows") else synthetic_universal())
+            record(self.root, target, path, True, "synthetic test")
+        return self.root
+
     def package(self, **options):
         return package_component.package(
             self.root, repository="owner/example-component", tag="0.1.0", **options)
@@ -210,16 +224,17 @@ class DeliveryTests(unittest.TestCase):
             entries = ci_config.matrix(ci_config.load_config(self.root))["include"]
             self.assertEqual([entry["target"] for entry in entries], list(ci_config.TARGETS))
             self.assertEqual([entry["runner"] for entry in entries],
-                             ["macos-15-intel", "macos-26", "windows-2022"])
+                             ["macos-15-intel", "macos-26", "windows-2022", "windows-11-arm"])
             self.assertEqual({entry["language"] for entry in entries}, {language})
 
     def test_assembly_verifies_each_architecture_after_the_file(self):
         inputs = []
         for target in ci_config.TARGETS:
-            filename = self.config["cli"] + (".exe" if target == "windows-x64" else "")
+            filename = self.config["cli"] + (".exe" if target.startswith("windows") else "")
             path = self.root / "build" / target / filename
             path.parent.mkdir()
-            path.write_bytes(synthetic_pe() if target == "windows-x64" else b"mock native slice")
+            path.write_bytes(synthetic_pe(0x8664 if target == "windows-x64" else 0xAA64)
+                             if target.startswith("windows") else b"mock native slice")
             record(self.root, target, path, True, "synthetic test")
             inputs.append(path)
         (self.root / "assets").mkdir()
@@ -236,6 +251,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(destination, self.mac.parent.parent)
         self.assertEqual(self.mac.stat().st_mode & 0o777, 0o755)
         self.assertEqual(self.windows.read_bytes(), inputs[2].read_bytes())
+        self.assertEqual(self.windows_arm.read_bytes(), inputs[3].read_bytes())
         for name in ("logo.png", "logo.svg"):
             self.assertEqual((destination.parent / name).read_bytes(), (ROOT / "assets" / name).read_bytes())
 
@@ -365,7 +381,7 @@ class DeliveryTests(unittest.TestCase):
         data = bytearray(synthetic_pe())
         struct.pack_into("<H", data, 68, 0xAA64)
         self.windows.write_bytes(data)
-        with self.assertRaisesRegex(ValueError, "x64"):
+        with self.assertRaisesRegex(ValueError, "machine 0x8664"):
             self.package()
 
     def test_missing_failed_or_wrong_compile_marker(self):
@@ -514,28 +530,26 @@ class DeliveryTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch.object(build_cli, "native_target", return_value="macos-arm64"):
             with self.assertRaisesRegex(ValueError, "native host"):
                 build_cli.build(self.root, "macos-x64")
-            with self.assertRaisesRegex(ValueError, "language"):
+            with self.assertRaisesRegex(ValueError, "language|cpp CLI"):
                 build_cli.build(self.root, "macos-arm64", "rust")
 
-    def test_toolchain_minimums_allow_supported_ci_pins(self):
+    def test_cmake_minimum_allows_supported_versions(self):
         versions = [
-            ("go", "go version go1.23.0 darwin/arm64", True),
-            ("go", "go version go1.25.1 darwin/arm64", True),
-            ("go", "go version go1.26.10 darwin/arm64", True),
-            ("go", "go version go1.22.12 darwin/arm64", False),
-            ("rust", "rustc 1.82.0 (test)", True),
-            ("rust", "rustc 1.91.0 (test)", True),
-            ("rust", "rustc 1.99.1 (test)", True),
-            ("rust", "rustc 1.81.0 (test)", False),
+            ("cmake version 3.24.0", True),
+            ("cmake version 3.31.4", True),
+            ("cmake version 4.5.1", True),
+            ("cmake version 3.23.5", False),
         ]
-        for language, version, valid in versions:
-            with self.subTest(language=language, version=version), patch.object(
-                    build_cli.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, version)):
+        for version, valid in versions:
+            with self.subTest(version=version), patch.object(build_cli.shutil, "which",
+                                                            return_value="/usr/bin/cmake"), patch.object(
+                    build_cli.subprocess, "run",
+                    return_value=subprocess.CompletedProcess([], 0, version + "\n")):
                 if valid:
-                    build_cli.require_toolchain(language)
+                    build_cli.require_cmake()
                 else:
-                    with self.assertRaisesRegex(ValueError, "or newer"):
-                        build_cli.require_toolchain(language)
+                    with self.assertRaisesRegex(ValueError, "3.24 or newer"):
+                        build_cli.require_cmake()
 
     def test_release_requires_opt_in(self):
         environment = {

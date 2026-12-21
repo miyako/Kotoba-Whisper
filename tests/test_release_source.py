@@ -24,14 +24,17 @@ class ReleaseSourceTests(unittest.TestCase):
     origin_url = "https://github.com/owner/CaseTools.git"
 
     def setUp(self):
+        if json.loads((ROOT / "template.json").read_text())["initialized"]:
+            self.skipTest("fresh-template release fixtures require retained cli-starters/")
         self.workspace = ROOT / (".release-source-test-" + uuid.uuid4().hex)
         self.root = self.workspace / "source"
         self.origin = self.workspace / "origin.git"
         self.root.mkdir(parents=True)
         self.addCleanup(shutil.rmtree, self.workspace)
-        for name in ("component", "cli-starters", "tests/host", ".github/workflows",
-                     "scripts", "tooling"):
-            shutil.copytree(ROOT / name, self.root / name)
+        for name in ("component", "cli-starters", "cli", "Sources", "include", "third_party",
+                     "tests/host", ".github/workflows", "scripts", "tooling"):
+            if (ROOT / name).is_dir():
+                shutil.copytree(ROOT / name, self.root / name)
         for name in ("template.json", "package.json", "README.md", "release-policy.json",
                      "workflow-contract.json", "tests/test_cli.py", "tests/cli-contract.json"):
             shutil.copy2(ROOT / name, self.root / name)

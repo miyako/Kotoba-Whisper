@@ -1,0 +1,15 @@
+Kotoba-Whisper: Microsoft Visual C++ runtime notice
+
+The Windows executables in Resources/bin/Windows/ and Resources/bin/WindowsARM/
+are built with the Microsoft Visual C++ toolchain (MSVC) and statically link the
+C/C++ runtime (/MT). The delivered archives therefore contain no
+vcruntime140.dll, msvcp140.dll or Universal CRT DLLs next to kotoba-cli.exe.
+
+Redistributing a program that statically links the MSVC runtime is permitted by
+the Microsoft Visual Studio licence terms, subject to those terms. This notice
+is not a substitute for them: review the "Distributable Code" section of the
+Microsoft Visual Studio licence that applies to the compiler release used to
+build the executable before redistributing it.
+
+The Windows ARM64 executable is a native ARM64 PE image; it does not contain
+x64 emulation shims and requires Windows 11 on an ARM64 device.

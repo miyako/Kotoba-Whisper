@@ -8,11 +8,36 @@ import stat
 import subprocess
 import zipfile
 
+import cli_assets
 from build_provenance import commit, sha256, source_digest
 from ci_config import ROOT, TARGETS, load_config
 from release_ref import create_tag as create_release_tag, verify as verify_tag
 from sign_release import release_policies, submission_uuid
 from test_4d import _read_json, validate_status
+
+
+def verify_cli_assets(root, component_zip, config, signing=None):
+    """Bind the standalone CLI assets to the component payload they duplicate."""
+    record = cli_assets.verify(root, signing=signing)
+    prefixes = {"dist/kotoba-cli-windows-x64.zip": "Windows",
+                "dist/kotoba-cli-windows-arm.zip": "WindowsARM",
+                "dist/kotoba-cli-macos-universal.zip": "macOS"}
+    with zipfile.ZipFile(component_zip) as packed:
+        for entry in record["assets"]:
+            folder = prefixes[entry["path"]]
+            suffix = ".exe" if folder.startswith("Windows") else ""
+            member = (config["repository"] + ".4dbase/Resources/bin/" + folder + "/"
+                      + config["cli"] + suffix)
+            try:
+                payload = packed.read(member)
+            except KeyError:
+                raise ValueError("component archive is missing " + member) from None
+            if entry["path"] == "dist/kotoba-cli-macos-universal.zip" and entry.get("signed"):
+                # Signing appends the signature: the accepted proof binds these bytes.
+                continue
+            if hashlib.sha256(payload).hexdigest() != entry["source_sha256"]:
+                raise ValueError("CLI asset differs from the accepted component payload: " + entry["path"])
+    return record
 
 
 def verify_windows_executable(archive, config, manifest):
@@ -223,7 +248,7 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
         if target == "windows-x64":
             windows_manifest = manifest
     name = config["repository"]
-    expected = ["dist/" + name + ".zip"]
+    expected = ["dist/" + name + ".zip", *("dist/" + asset for asset, _ in cli_assets.ASSETS)]
     if apple_signing:
         passed("signing")
         passed("signing_proof")
@@ -248,6 +273,8 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
             raise ValueError("downloaded asset does not match accepted bytes: " + path.name)
         paths.append(path)
     verify_windows_executable(paths[0], config, passed("cli_test_windows-x64"))
+    verify_cli_assets(root, paths[0], config,
+                      signing=(root / "dist" / (name + "-signing.json")) if apple_signing else None)
     windows_step = steps.get("windows_signing")
     if windows_policy:
         if not isinstance(windows_step, dict) or windows_step.get("status") != "passed":
@@ -269,7 +296,7 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
         if passed("signing_proof") != proof:
             raise ValueError("accepted signing proof differs from the downloaded proof")
     if {path.name for path in evidence.parent.iterdir()} != {
-            path.name for path in (*paths, evidence)}:
+            path.name for path in (*paths, evidence)} | {"cli-assets.json"}:
         raise ValueError("release artifact directory contains unvalidated assets")
     return [*paths, evidence]
 

@@ -39,10 +39,14 @@ def write_zip(stream, entries):
             archive.writestr(info, content, compresslevel=9)
 
 
+WINDOWS_MACHINES = {"Windows": 0x8664, "WindowsARM": 0xAA64}
+
+
 def validate_resources(component, cli):
     mac = component / "Resources" / "bin" / "macOS" / cli
     windows = component / "Resources" / "bin" / "Windows" / (cli + ".exe")
-    for path in (mac, windows):
+    windows_arm = component / "Resources" / "bin" / "WindowsARM" / (cli + ".exe")
+    for path in (mac, windows, windows_arm):
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"missing regular native resource: {path}")
     data = mac.read_bytes()
@@ -69,15 +73,18 @@ def validate_resources(component, cli):
         architectures.add(cpu)
     if architectures != {0x01000007, 0x0100000C}:
         raise ValueError("macOS resource must contain x86_64 and arm64")
-    data = windows.read_bytes()
-    if len(data) < 64 or data[:2] != b"MZ":
-        raise ValueError("Windows resource must be a PE executable")
-    offset = struct.unpack_from("<I", data, 0x3C)[0]
-    if (offset < 64 or len(data) < offset + 26 or data[offset:offset + 4] != b"PE\0\0"
-            or struct.unpack_from("<H", data, offset + 4)[0] != 0x8664
-            or struct.unpack_from("<H", data, offset + 24)[0] != 0x20B):
-        raise ValueError("Windows resource must have an x64 PE32+ header")
-    return mac, windows
+    for path, machine in ((windows, WINDOWS_MACHINES["Windows"]),
+                          (windows_arm, WINDOWS_MACHINES["WindowsARM"])):
+        data = path.read_bytes()
+        if len(data) < 64 or data[:2] != b"MZ":
+            raise ValueError("Windows resource must be a PE executable: " + str(path))
+        offset = struct.unpack_from("<I", data, 0x3C)[0]
+        if (offset < 64 or len(data) < offset + 26 or data[offset:offset + 4] != b"PE\0\0"
+                or struct.unpack_from("<H", data, offset + 4)[0] != machine
+                or struct.unpack_from("<H", data, offset + 24)[0] != 0x20B):
+            raise ValueError(
+                "Windows resource must have a PE32+ header for machine 0x{:04X}: {}".format(machine, path))
+    return mac, windows, windows_arm
 
 
 def input_diff(root, status):
@@ -224,7 +231,8 @@ def package(root=ROOT, *, repository=None, tag=None, language=None, allow_input_
         if name.startswith("Project/"):
             continue
         executable = name in (f"Resources/bin/macOS/{config['cli']}",
-                              f"Resources/bin/Windows/{config['cli']}.exe")
+                              f"Resources/bin/Windows/{config['cli']}.exe",
+                              f"Resources/bin/WindowsARM/{config['cli']}.exe")
         library = name.startswith("Libraries/") and path.stat().st_mode & 0o111
         entries.append((prefix + name, path.read_bytes(), 0o755 if executable or library else 0o644))
     write_zip(destination, entries)

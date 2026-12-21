@@ -1,3 +1,10 @@
+"""Black box contract checks for the bundled kotoba-cli executable.
+
+The executable is produced by `scripts/build_cli.py`, which also replays
+`tests/cli-contract.json`. This suite adds argument and framing checks that are
+cheaper to express in Python than in the native test binary.
+"""
+
 import json
 import os
 from pathlib import Path
@@ -8,201 +15,158 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-STARTERS = ROOT / "cli-starters"
-ERROR = (
-    b'{"protocol":1,"error":{"code":"invalid_arguments","message":'
-    b'"expected greet --name <non-empty UTF-8 name> or --version"}}\n'
-)
+CONFIG = json.loads((ROOT / "template.json").read_text(encoding="utf-8"))
 
 
-def json_line(value):
-    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+def native_target():
+    import platform
+
+    machine = platform.machine().lower()
+    architecture = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(
+        machine
+    )
+    system = platform.system()
+    if system == "Darwin" and architecture:
+        return "macos-" + architecture
+    if system == "Windows" and architecture == "x64":
+        return "windows-x64"
+    if system == "Windows" and architecture == "arm64":
+        return "windows-arm64"
+    raise unittest.SkipTest("no CLI contract checks for this host: %s/%s" % (system, machine))
 
 
-class ContractTests:
+def executable_path():
+    override = os.environ.get("KOTOBA_CLI_EXECUTABLE")
+    if override:
+        path = Path(override)
+        if not path.is_file():
+            raise RuntimeError("KOTOBA_CLI_EXECUTABLE does not exist: " + override)
+        return path
+    target = native_target()
+    suffix = ".exe" if target.startswith("windows") else ""
+    path = ROOT / "build" / target / (CONFIG["cli"] + suffix)
+    if not path.is_file():
+        raise unittest.SkipTest(
+            "build the CLI first: python3 scripts/build_cli.py --target " + target
+        )
+    return path
+
+
+class KotobaCLI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        selected = os.environ.get("TEST_CLI_LANGUAGE")
-        if selected not in (None, "none", "go", "rust", "cpp"):
-            raise RuntimeError("TEST_CLI_LANGUAGE must be none, go, rust, or cpp")
-        if selected == "none":
-            raise unittest.SkipTest("CLI toolchains disabled by TEST_CLI_LANGUAGE=none")
-        if selected is not None and selected != cls.language:
-            raise unittest.SkipTest("TEST_CLI_LANGUAGE selects " + selected)
+        cls.language = CONFIG.get("language")
+        if cls.language != "cpp":
+            raise unittest.SkipTest("the CLI contract requires the cpp implementation")
+        cls.executable = str(executable_path())
+        # The executable must work from a path containing spaces, which a host
+        # application folder commonly does.
+        cls.scratch = tempfile.TemporaryDirectory(prefix="kotoba cli path ")
+        cls.addClassCleanup(cls.scratch.cleanup)
+        directory = Path(cls.scratch.name) / "bin with spaces"
+        directory.mkdir()
+        cls.copy = directory / Path(cls.executable).name
+        shutil.copy2(cls.executable, cls.copy)
+        cls.copy.chmod(0o755)
 
-        config_path = ROOT / "template.json"
-        config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-        initialized = config.get("initialized", False) or (ROOT / "cli").is_dir()
-        if initialized:
-            configured = config.get("language")
-            if configured not in ("go", "rust", "cpp"):
-                raise RuntimeError("initialized template.json must configure a CLI language")
-            if configured != cls.language:
-                if selected is not None:
-                    raise RuntimeError(
-                        "TEST_CLI_LANGUAGE selects " + selected
-                        + " but template.json configures " + configured
-                    )
-                raise unittest.SkipTest("initialized template selects " + configured)
-            original = ROOT / "cli"
-            executable_name = config["cli"]
-        else:
-            original = STARTERS / cls.language
-            executable_name = "component-cli"
-        if not original.is_dir():
-            raise RuntimeError("missing CLI source directory: " + str(original))
-
-        def unavailable(message):
-            if selected is not None:
-                raise RuntimeError("selected " + cls.language + " toolchain unavailable: " + message)
-            raise unittest.SkipTest("unavailable toolchain: " + message)
-
-        missing = [tool for tool in cls.tools if shutil.which(tool) is None]
-        if missing:
-            unavailable(", ".join(missing))
-        compiler = None
-        if cls.language == "cpp" and os.name != "nt":
-            compiler = next(
-                (shutil.which(tool) for tool in ("c++", "g++", "clang++") if shutil.which(tool)),
-                None,
-            )
-            if compiler is None:
-                unavailable("C++17 compiler")
-        scratch = tempfile.TemporaryDirectory(prefix=".cli-test path ", dir=Path(__file__).parent)
-        cls.addClassCleanup(scratch.cleanup)
-        root = Path(scratch.name)
-        source = root / "source"
-        shutil.copytree(original, source)
-        environment = os.environ.copy()
-        executable_name += ".exe" if os.name == "nt" else ""
-        execution_directory = root / "executables with spaces"
-        execution_directory.mkdir()
-        cls.executable = execution_directory / executable_name
-        if cls.language == "go":
-            environment.pop("GOOS", None)
-            environment.pop("GOARCH", None)
-            environment["CGO_ENABLED"] = "0"
-            environment.update(
-                GOCACHE=str(root / "go-cache"),
-                GOPATH=str(root / "go-path"),
-                GOTOOLCHAIN="local",
-                GOPROXY="off",
-                GOSUMDB="off",
-            )
-            commands = [["go", "build", "-o", str(cls.executable), "."]]
-        elif cls.language == "rust":
-            environment.pop("CARGO_BUILD_TARGET", None)
-            environment["CARGO_TARGET_DIR"] = str(root / "target")
-            built_executable = root / "target" / "release" / executable_name
-            commands = [["cargo", "build", "--release", "--locked"]]
-        else:
-            build = root / "build"
-            built_executable = build / executable_name
-            commands = [
-                ["cmake", "-S", str(source), "-B", str(build),
-                 "-DCMAKE_BUILD_TYPE=Release",
-                 *([] if os.name == "nt" else ["-DCMAKE_CXX_COMPILER=" + compiler]),
-                 *(["-A", "x64"] if os.name == "nt" else [])],
-                ["cmake", "--build", str(build), "--config", "Release"],
-            ]
-        for command in commands:
-            # A cold release build can take several minutes on hosted runners.
-            result = subprocess.run(
-                command, cwd=source, env=environment, capture_output=True, timeout=900
-            )
-            if result.returncode:
-                raise RuntimeError(
-                    "build failed: " + repr(command) + "\n"
-                    + result.stdout.decode("utf-8", errors="replace")
-                    + result.stderr.decode("utf-8", errors="replace")
-                )
-        if cls.language == "cpp" and not built_executable.exists():
-            built_executable = build / "Release" / executable_name
-        if cls.language != "go":
-            shutil.copy2(built_executable, cls.executable)
-
-    def assert_result(self, arguments, status, stdout, stderr):
-        result = subprocess.run(
-            [os.fspath(self.executable), *arguments], capture_output=True, timeout=10
-        )
-        self.assertEqual(result.returncode, status)
-        self.assertEqual(result.stdout, stdout)
-        self.assertEqual(result.stderr, stderr)
-
-    def test_version(self):
-        self.assert_result(["--version"], 0, b'{"protocol":1,"version":"0.1.0"}\n', b"")
-
-    def test_name(self):
-        self.assertIn(" ", str(self.executable))
-        name = '😀 "quoted" \\backslash; \'$()\''
-        self.assert_result(
-            ["greet", "--name", name], 0,
-            json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
+    def run_cli(self, arguments, timeout=120):
+        return subprocess.run(
+            [os.fspath(self.copy), *arguments], capture_output=True, timeout=timeout
         )
 
-    def test_names(self):
-        names = [
-            "World", "two words", " ", " leading and trailing ",
-            "世界 café 😀", 'a"b\\c', "line\nbreak", "\t\r\b\f",
-            "".join(chr(value) for value in range(1, 32)),
-            "<>&/\u2028\u2029", "\u007f\u0080\u07ff\u0800\uffff\U0010ffff",
-            "--version", "$(echo not-executed); `echo nope`",
-        ]
-        for name in names:
-            with self.subTest(name=name):
-                self.assert_result(
-                    ["greet", "--name", name], 0,
-                    json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
-                )
+    def run_json(self, arguments, status=0):
+        result = self.run_cli(arguments)
+        self.assertEqual(result.returncode, status, result.stderr.decode("utf-8", "replace"))
+        return json.loads(result.stdout.decode("utf-8"))
 
-    def test_invalid_arguments(self):
-        cases = [
-            [], [""], ["unknown"], ["greet"], ["greet", "--name"],
-            ["greet", "--name", ""], ["greet", "World"],
-            ["greet", "--name=World"], ["greet", "--unknown", "World"],
-            ["greet", "--name", "World", "--name", "Again"],
-            ["greet", "--name", "World", "extra"],
-            ["--name", "World", "greet"], ["greet", "--version"],
-            ["--version", "extra"], ["--version", "--version"],
-            ["greet", "--name", "World", "--version"],
-            ["GREET", "--name", "World"], ["greet", "--Name", "World"],
-        ]
-        for arguments in cases:
-            with self.subTest(arguments=arguments):
-                self.assert_result(arguments, 2, b"", ERROR)
+    def test_version_contract(self):
+        result = self.run_cli(["--version"])
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, b"")
+        self.assertEqual(
+            json.loads(result.stdout),
+            {"version": CONFIG["version"], "protocol": 1, "engine": "ctranslate2"},
+        )
+        # Exactly one compact JSON line and a single trailing newline.
+        self.assertEqual(result.stdout.count(b"\n"), 1)
+        self.assertNotIn(b": ", result.stdout)
+
+    def test_help_lists_commands(self):
+        result = self.run_cli(["--help"])
+        self.assertEqual(result.returncode, 0)
+        text = result.stdout.decode("utf-8")
+        for command in ("transcribe", "serve", "models", "check", "doctor"):
+            self.assertIn(command, text)
+        self.assertIn(CONFIG["cli"], text)
+
+    def test_backends_reports_ctranslate2(self):
+        payload = self.run_json(["backends"])
+        self.assertEqual(payload["protocol"], 1)
+        self.assertEqual(payload["engine"], "ctranslate2")
+        self.assertEqual(payload["backends"][0]["name"], "cpu")
+
+    def test_models_list_without_models(self):
+        payload = self.run_json(["models", "list"])
+        self.assertEqual(payload["protocol"], 1)
+        self.assertIsInstance(payload["models"], list)
+
+    def test_unknown_command_is_invalid_arguments(self):
+        result = self.run_cli(["unknown-command"])
+        self.assertEqual(result.returncode, 2)
+        payload = json.loads(result.stdout.decode("utf-8"))
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error"]["code"], "invalid_arguments")
+        self.assertIn("Unknown command", payload["error"]["message"])
+        self.assertIn(b"invalid_arguments", result.stderr)
+
+    def test_missing_input_is_rejected(self):
+        result = self.run_cli(["transcribe"])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"--input", result.stderr)
+
+    def test_unknown_option_is_rejected(self):
+        result = self.run_cli(["transcribe", "--input", "a.wav", "--not-an-option", "1"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"--not-an-option", result.stderr)
+
+    def test_out_of_range_option_is_rejected(self):
+        result = self.run_cli(["transcribe", "--input", "a.wav", "--beam-size", "0"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"beam-size", result.stderr)
+
+    def test_missing_audio_file_reports_audio_error(self):
+        result = self.run_cli(["transcribe", "--input", str(ROOT / "tests" / "missing.wav")])
+        self.assertEqual(result.returncode, 4)
+        self.assertIn(b"audio_decode_failed", result.stderr)
+
+    def test_non_wav_input_is_rejected(self):
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as handle:
+            handle.write(b"not audio")
+            path = handle.name
+        self.addCleanup(os.unlink, path)
+        result = self.run_cli(["transcribe", "--input", path])
+        self.assertEqual(result.returncode, 4)
+        self.assertIn(b"unsupported_format", result.stderr)
+
+    def test_missing_model_is_reported(self):
+        result = self.run_cli(["check", "--model", str(ROOT / "build" / "no-such-model")])
+        self.assertEqual(result.returncode, 3)
+        self.assertIn(b"model_missing", result.stderr)
 
     @unittest.skipUnless(os.name == "posix", "raw byte arguments require POSIX")
-    def test_malformed_utf8(self):
-        malformed = [
-            b"\x80", b"\xff", b"\xc0\xaf", b"\xc1\xbf", b"\xc2",
-            b"\xe2\x82", b"\xe2(\xa1", b"\xe0\x80\x80", b"\xed\xa0\x80",
-            b"\xf0\x80\x80\x80", b"\xf4\x90\x80\x80", b"\xf5\x80\x80\x80",
-            b"\xf8\x88\x80\x80\x80", b"valid\xfe",
-        ]
-        for value in malformed:
-            for arguments in (
-                [b"greet", b"--name", value],
-                [value, b"--name", b"World"],
-                [b"greet", value, b"World"],
-                [b"--version", value],
-            ):
-                with self.subTest(arguments=arguments):
-                    self.assert_result(arguments, 2, b"", ERROR)
+    def test_malformed_utf8_argument_is_rejected(self):
+        result = subprocess.run(
+            [os.fspath(self.copy), "--log-level", b"\xff\xfe"], capture_output=True, timeout=60
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"invalid_arguments", result.stderr)
 
-
-class GoCLI(ContractTests, unittest.TestCase):
-    language = "go"
-    tools = ("go",)
-
-
-class RustCLI(ContractTests, unittest.TestCase):
-    language = "rust"
-    tools = ("cargo", "rustc")
-
-
-class CppCLI(ContractTests, unittest.TestCase):
-    language = "cpp"
-    tools = ("cmake",)
+    def test_stdout_stays_protocol_only(self):
+        """Diagnostics belong on stderr; stdout must remain machine readable."""
+        result = self.run_cli(["--verbose", "models", "list"])
+        self.assertEqual(result.returncode, 0)
+        json.loads(result.stdout.decode("utf-8"))
 
 
 if __name__ == "__main__":

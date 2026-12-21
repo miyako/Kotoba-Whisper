@@ -16,29 +16,48 @@ spec.loader.exec_module(runner)
 CONTRACT = json.loads((ROOT / "tests/host/contract.json").read_text(encoding="utf-8"))
 
 
+def _pattern_value(pattern):
+    """A literal sample for a contract regex, so the runner's own checks apply."""
+    import re
+    if re.fullmatch(pattern, pattern):
+        return pattern
+    candidate = re.sub(r"\(\?:([^()|]+)\|[^()]*\)", r"\1", pattern)
+    candidate = re.sub(r"\\(.)", r"\1", candidate)
+    if re.fullmatch(pattern, candidate):
+        return candidate
+    raise AssertionError("synthetic host status needs an explicit sample for " + pattern)
+
+
+def apply_assertions(value, assertions):
+    for assertion in copy.deepcopy(assertions):
+        tokens = assertion["path"].split("/")[1:]
+        if not tokens:
+            if "equals" in assertion:
+                value = assertion["equals"]
+            continue
+        destination = value
+        for token in tokens[:-1]:
+            destination = destination[int(token)] if isinstance(destination, list) else destination.setdefault(token, {})
+        key = int(tokens[-1]) if isinstance(destination, list) else tokens[-1]
+        if "equals" in assertion:
+            destination[key] = assertion["equals"]
+        elif "matches" in assertion:
+            destination[key] = _pattern_value(assertion["matches"])
+        if "length" in assertion:
+            destination[key] = [{} for _ in range(assertion["length"])]
+        if "each" in assertion:
+            destination[key] = [apply_assertions(entry, assertion["each"]) for entry in destination[key]]
+    return value
+
+
 def valid_status(compiled=False):
+    assert "cases" not in CONTRACT["feature"], "this fixture uses semantic case assertions"
+    case = {"ok": True, "stdout": "transcript\n", "stderr": "", "exitCode": 0, "value": {}}
+    case = apply_assertions(case, CONTRACT["feature"]["caseAssertions"])
     status = {"success": True, "finished": True, "compiled": compiled,
-              "cases": [{"ok": True, **copy.deepcopy(case)} for case in CONTRACT["feature"]["cases"]],
+              "cases": [case],
               "fileArgument": {"ok": True, "stdout": "file round trip", "stderr": "", "exitCode": 0},
               "folderArgument": {"ok": True, "stdout": "folder round trip", "stderr": "", "exitCode": 0}}
-    def apply_assertions(value, assertions):
-        for assertion in assertions:
-            tokens = assertion["path"].split("/")[1:]
-            if not tokens:
-                if "equals" in assertion:
-                    value = copy.deepcopy(assertion["equals"])
-                continue
-            destination = value
-            for token in tokens[:-1]:
-                destination = destination[int(token)] if isinstance(destination, list) else destination.setdefault(token, {})
-            key = int(tokens[-1]) if isinstance(destination, list) else tokens[-1]
-            if "equals" in assertion:
-                destination[key] = copy.deepcopy(assertion["equals"])
-            if "length" in assertion:
-                destination[key] = [{} for _ in range(assertion["length"])]
-            if "each" in assertion:
-                destination[key] = [apply_assertions(entry, assertion["each"]) for entry in destination[key]]
-        return value
 
     for section in ("feature", "execution"):
         status = apply_assertions(status, CONTRACT[section]["assertions"])
@@ -210,7 +229,7 @@ class ContractTests(unittest.TestCase):
                 lambda c: c["feature"].update(cases=[]),
                 lambda c: c["feature"].update(assertions=[]),
                 lambda c: c["execution"].update(assertions=[]),
-                lambda c: c["feature"]["cases"][0].pop("value"),
+                lambda c: c["feature"].update(caseCount=0),
                 lambda c: c["execution"].update(successPaths=None),
                 lambda c: c["execution"]["assertions"].append({"path": "/success", "equal": True})):
             contract = copy.deepcopy(CONTRACT)

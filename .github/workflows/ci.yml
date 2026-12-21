@@ -25,6 +25,7 @@ jobs:
       matrix: ${{ steps.configuration.outputs.matrix }}
       initialized: ${{ steps.configuration.outputs.initialized }}
       language: ${{ steps.configuration.outputs.language }}
+      cli: ${{ steps.configuration.outputs.cli }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -102,6 +103,8 @@ jobs:
     needs: [configuration, native]
     if: needs.configuration.outputs.initialized == 'true'
     runs-on: macos-26
+    env:
+      CLI_NAME: ${{ needs.configuration.outputs.cli }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,7 +125,19 @@ jobs:
         with:
           name: cli-windows-x64
           path: build/windows-x64
-      - name: Assemble universal macOS and x64 Windows resources
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-arm64
+          path: build/windows-arm64
+      # Both macOS slices are inspected here; Windows executables are checked on
+      # their own native runners, where the dependency inspection tools exist.
+      - name: Prove the macOS static linkage claim per slice
+        run: |
+          python scripts/verify_linkage.py --target macos-x64 \
+            --executable build/macos-x64/${{ env.CLI_NAME }}
+          python scripts/verify_linkage.py --target macos-arm64 \
+            --executable build/macos-arm64/${{ env.CLI_NAME }}
+      - name: Assemble universal macOS and Windows resources
         id: assemble
         run: python scripts/ci_config.py assemble
       - uses: actions/upload-artifact@v4
@@ -137,6 +152,16 @@ jobs:
           TOOL4D_URL: ${{ vars.TOOL4D_URL }}
           TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
         run: python scripts/ci_config.py download-tool4d
+      - name: Provision the pinned Kotoba-Whisper model for the host fixture
+        if: vars.FOURD_ENABLED == 'true' && github.ref_type != 'tag' && !inputs.release_call
+        env:
+          KOTOBA_MODEL: ${{ runner.temp }}/models/kotoba-whisper-v2.1-fp32
+          KOTOBA_MODEL_REVISION: ${{ vars.KOTOBA_MODEL_REVISION }}
+        run: |
+          python -m pip install "huggingface_hub[cli]==0.26.2"
+          python scripts/prepare-model.py --download             --model-dir "$KOTOBA_MODEL" --model-id kotoba-whisper-v2.1-fp32             ${KOTOBA_MODEL_REVISION:+--source-revision "$KOTOBA_MODEL_REVISION"}
+          python scripts/prepare-model.py --model-dir "$KOTOBA_MODEL" --check
+          echo "KOTOBA_MODEL=$KOTOBA_MODEL" >> "$GITHUB_ENV"
       - name: Build and accept an inspectable compiled component without publication
         if: vars.FOURD_ENABLED == 'true' && github.ref_type != 'tag' && !inputs.release_call
         run: >-
@@ -150,6 +175,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*.acceptance.json
+            dist/cli-assets.json
           if-no-files-found: error
           retention-days: 30
       - name: Preserve failed or successful 4D diagnostics

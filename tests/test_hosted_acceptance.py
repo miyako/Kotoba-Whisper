@@ -25,9 +25,10 @@ class HostedAcceptanceTests(unittest.TestCase):
         self.tool.write_bytes(b"synthetic tool identity")
         for target in accept_hosted.TARGETS:
             executable = self.root / "build" / target / (
-                "example-cli.exe" if target == "windows-x64" else "example-cli")
+                "example-cli.exe" if target.startswith("windows") else "example-cli")
             executable.parent.mkdir()
-            executable.write_bytes(test_delivery.synthetic_pe() if target == "windows-x64" else b"native slice")
+            executable.write_bytes(test_delivery.synthetic_pe(0x8664 if target == "windows-x64" else 0xAA64)
+                                   if target.startswith("windows") else b"native slice")
             record(self.root, target, executable, True, "synthetic test compiler")
         self.host_calls = []
 
@@ -195,7 +196,7 @@ class HostedAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.host_calls, [False, True, True])
         self.assertEqual(report["steps"]["signing"]["status"], "passed")
         self.assertNotEqual(report["unsigned_artifact"]["sha256"], report["artifact"]["sha256"])
-        self.assertEqual(len(report["assets"]), 3)
+        self.assertEqual(len(report["assets"]), 6)
         for asset in report["assets"]:
             self.assertEqual(accept_hosted.sha256(self.root / asset["path"]), asset["sha256"])
         self.assertIn([sys.executable, str(helper), "sign", "--root", str(self.root),
