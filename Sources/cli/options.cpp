@@ -571,7 +571,8 @@ bool parse(int argc, char** argv, Arguments& arguments, Error& error) {
 }
 
 std::string version_json(const std::string& version) {
-  return "{\"version\":\"" + version + "\",\"protocol\":1,\"engine\":\"ctranslate2\"}";
+  // Key order is part of the contract: the frames are compared byte for byte.
+  return "{\"protocol\":1,\"version\":\"" + version + "\",\"engine\":\"ctranslate2\"}";
 }
 
 std::string help_text(const std::string& executable_name, const std::string& version) {

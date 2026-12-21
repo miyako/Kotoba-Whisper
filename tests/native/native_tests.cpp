@@ -425,11 +425,11 @@ void test_cli_parsing() {
                             no_command, error),
         "a missing command is rejected");
 
-  std::string version = kotoba::cli::version_json("0.1.0");
-  check(version.find("\"protocol\":1") != std::string::npos,
-        "version JSON carries the protocol version");
-  check(version.find("\"version\":\"0.1.0\"") != std::string::npos,
-        "version JSON carries the component version");
+  // Byte-exact: the host and CLI contract fixtures compare this frame verbatim,
+  // so key order is part of the contract rather than an implementation detail.
+  check(kotoba::cli::version_json("0.1.0")
+            == "{\"protocol\":1,\"version\":\"0.1.0\",\"engine\":\"ctranslate2\"}",
+        "version JSON matches the contracted frame exactly");
 }
 
 void test_protocol_lifecycle() {

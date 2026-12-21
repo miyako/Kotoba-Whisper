@@ -186,7 +186,7 @@
         "path": "/renamedExecutable",
         "equals": {
           "ok": true,
-          "stdout": "{\"version\":\"0.1.0\",\"protocol\":1,\"engine\":\"ctranslate2\"}\n",
+          "stdout": "{\"protocol\":1,\"version\":\"0.1.0\",\"engine\":\"ctranslate2\"}\n",
           "stderr": "",
           "exitCode": 0
         }
