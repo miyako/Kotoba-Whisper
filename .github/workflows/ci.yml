@@ -55,6 +55,9 @@ jobs:
       matrix: ${{ fromJSON(needs.configuration.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     env:
+      # setup-python falls back to the hosted-image tool cache path on a
+      # self-hosted macOS runner, where it cannot create /Users/runner.
+      RUNNER_TOOL_CACHE: ${{ runner.temp }}/toolcache
       TEST_CLI_LANGUAGE: ${{ matrix.language }}
       CLI_TARGET: ${{ matrix.target }}
       CLI_LANGUAGE: ${{ matrix.language }}
@@ -104,6 +107,9 @@ jobs:
     if: needs.configuration.outputs.initialized == 'true'
     runs-on: macos-26
     env:
+      # setup-python falls back to the hosted-image tool cache path on a
+      # self-hosted macOS runner, where it cannot create /Users/runner.
+      RUNNER_TOOL_CACHE: ${{ runner.temp }}/toolcache
       CLI_NAME: ${{ needs.configuration.outputs.cli }}
     steps:
       - uses: actions/checkout@v4

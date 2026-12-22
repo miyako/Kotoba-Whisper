@@ -282,6 +282,9 @@ jobs:
       needs.windows_arm_verify.result == 'success'
     runs-on: macos-26
     env:
+      # setup-python falls back to the hosted-image tool cache path on a
+      # self-hosted macOS runner, where it cannot create /Users/runner.
+      RUNNER_TOOL_CACHE: ${{ runner.temp }}/toolcache
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
       TOOL4D_URL: ${{ vars.TOOL4D_URL }}
       TOOL4D_SHA256: ${{ vars.TOOL4D_SHA256 }}
