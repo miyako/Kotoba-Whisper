@@ -56,7 +56,7 @@
       },
       {
         "path": "/version/value/version",
-        "equals": "0.1.1"
+        "equals": "0.1.2"
       },
       {
         "path": "/version/value/engine",
@@ -186,7 +186,7 @@
         "path": "/renamedExecutable",
         "equals": {
           "ok": true,
-          "stdout": "{\"protocol\":1,\"version\":\"0.1.1\",\"engine\":\"ctranslate2\"}\n",
+          "stdout": "{\"protocol\":1,\"version\":\"0.1.2\",\"engine\":\"ctranslate2\"}\n",
           "stderr": "",
           "exitCode": 0
         }

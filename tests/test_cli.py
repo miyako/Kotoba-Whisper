@@ -91,7 +91,7 @@ class KotobaCLI(unittest.TestCase):
         # surface on every bump, so it must not be derived at runtime.
         self.assertEqual(
             json.loads(result.stdout),
-            {"protocol": 1, "version": "0.1.1", "engine": "ctranslate2"},
+            {"protocol": 1, "version": "0.1.2", "engine": "ctranslate2"},
         )
         # Exactly one compact JSON line and a single trailing newline.
         self.assertEqual(result.stdout.count(b"\n"), 1)

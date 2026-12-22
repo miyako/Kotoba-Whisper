@@ -25,7 +25,7 @@ pass it as `options.model`.
 
 | Method | Result |
 | --- | --- |
-| `version()` | `value` = `{protocol:1, version:"0.1.1", engine:"ctranslate2"}` |
+| `version()` | `value` = `{protocol:1, version:"0.1.2", engine:"ctranslate2"}` |
 | `info(options)` | Model directory manifest summary from `models info` |
 | `check(options)` | Manifest verification (files, sizes, SHA-256) before inference |
 | `transcribe(audio : 4D.File; options)` | `value` = `{protocol:1, ok:true, text, language, durationMs, inferenceMs, segments:[…]}` |
