@@ -671,7 +671,7 @@ def adoption_readiness(root, repository):
     require(isinstance(identity, dict) and identity.get("nameWithOwner") == repository,
             "repository must match the canonical GitHub identity including case")
     workflows = github_metadata(root, [
-        "workflow", "list", "--repo", repository, "--all", "--limit", "5",
+        "workflow", "list", "--repo", repository, "--all", "--limit", "100",
         "--json", "name,path,state"])
     expected = {(".github/workflows/" + file + ".yml", name, "active")
                 for file, name in (("build", "Build"), ("bump-version", "Bump version"), ("ci", "CI"),
@@ -680,6 +680,10 @@ def adoption_readiness(root, repository):
             and all(isinstance(item.get(key), str) for key in ("name", "path", "state"))
             for item in workflows),
             "invalid workflow metadata")
+    # GitHub registers this one itself for branch-based Pages (site/deploy.mjs);
+    # it has no file in the repository and publishes only the gh-pages branch.
+    workflows = [item for item in workflows
+                 if item["path"] != "dynamic/pages/pages-build-deployment"]
     workflow_ready = len(workflows) == len(expected) and {
         (item.get("path"), item.get("name"), item.get("state")) for item in workflows
     } == expected

@@ -1,5 +1,7 @@
 # Kotoba-Whisper
 
+**Documentation and tutorial: <https://miyako.github.io/Kotoba-Whisper/>**
+
 Japanese speech-to-text for 4D, powered by [Kotoba-Whisper v2.1](https://huggingface.co/K-Nakashin/kotoba-whisper-v2.1-faster-fp32)
 running on CTranslate2.
 
@@ -240,6 +242,10 @@ empty, such as `0.1.0`, ships unsigned executables and says so in its notes.
 
 ## For maintainers
 
+- The documentation site in [site/](site/) is built with Astro Starlight and
+  published at <https://miyako.github.io/Kotoba-Whisper/>. After editing it,
+  run `npm ci && npm run deploy` in `site/`; this pushes the build to the
+  `gh-pages` branch.
 - [AGENTS.md](AGENTS.md) is the implementation and acceptance guide;
   [DESIGN.md](DESIGN.md) is the CLI contract (commands, NDJSON protocol v1, exit
   codes, model manifest).
