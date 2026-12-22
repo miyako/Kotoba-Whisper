@@ -147,9 +147,10 @@ repository; none of them surface a normal error message:
   hour and is then cancelled with `The job was not acquired by Runner of
   type hosted even after multiple attempts` (plus a macOS arm64 capacity
   notice) has no steps and no logs; it is runner capacity, not the code.
-  Pools rotate: in December 2026 the `macos-15` arm64 pool starved, then
-  `macos-26` did too, so the arm64 label settled on `macos-14`, whose GA pool
-  is the largest. Change the label in `ci_config.matrix`, the
+  Pools rotate: in December 2026 the `macos-15` arm64 pool starved, so the
+  arm64 label moved to `macos-26`. A `macos-14` arm64 job is cancelled
+  within minutes of queueing with zero steps, which is a configuration
+  rejection rather than starvation: retry the proven label instead. Change the label in `ci_config.matrix`, the
   `assembly`/`compile` jobs and `workflow_contract.py` together.
 - **Cross-job evidence must be root-relative.** Acceptance evidence,
   manifests and locks written by an earlier job must store root-relative

@@ -590,7 +590,7 @@ def validate(root=ROOT):
     for name, jobs in documents.items():
         for job_name, job in jobs["jobs"].items():
             if not (name == "ci" and job_name == "native") and "uses" not in job:
-                expected_runner = ("macos-14" if job_name in {"assembly", "compile"} else
+                expected_runner = ("macos-26" if job_name in {"assembly", "compile"} else
                                    "windows-2022" if job_name in {"windows_stage", "windows_verify"}
                                    else "windows-11-arm" if job_name in {
                                        "windows_arm_stage", "windows_arm_verify"}

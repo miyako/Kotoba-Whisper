@@ -102,7 +102,7 @@ jobs:
   assembly:
     needs: [configuration, native]
     if: needs.configuration.outputs.initialized == 'true'
-    runs-on: macos-14
+    runs-on: macos-26
     env:
       CLI_NAME: ${{ needs.configuration.outputs.cli }}
     steps:

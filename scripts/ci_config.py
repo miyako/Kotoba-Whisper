@@ -83,7 +83,7 @@ def load_config(root=ROOT, *, initialized=False, repository=None, tag=None):
 def matrix(config):
     if not config["initialized"]:
         return {"include": []}
-    runners = ("macos-15-intel", "macos-14", "windows-2022", "windows-11-arm")
+    runners = ("macos-15-intel", "macos-26", "windows-2022", "windows-11-arm")
     return {"include": [
         {"target": target, "runner": runner, "language": config["language"]}
         for target, runner in zip(TARGETS, runners)
