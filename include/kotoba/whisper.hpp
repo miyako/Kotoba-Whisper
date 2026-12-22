@@ -60,4 +60,11 @@ class Vocabulary {
   uint64_t salt_ = 0xcbf29ce484222325ull;
 };
 
+// The "previous text" section that precedes <|startoftranscript|>: hotwords,
+// then the initial prompt, keeping the last 223 tokens. Empty when there is no
+// context or the vocabulary has no <|startofprev|> token.
+std::vector<size_t> context_tokens(const Vocabulary& vocabulary,
+                                   const std::vector<std::string>& hotwords,
+                                   const std::string& initial_prompt);
+
 }  // namespace kotoba::whisper

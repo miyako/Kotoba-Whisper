@@ -13,7 +13,7 @@ cs.KotobaWhisper.Transcriber.new(target : Text; options : Object)
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `model` | `4D.Folder` or Text path | none | Prepared model folder. Required by `check`, `info` and `transcribe`. |
+| `model` | `4D.Folder` or Text path | none | Prepared model folder. Required by `check`, `info` and `transcribe`. A Text path must be a system path (POSIX on macOS). Release 0.1.1 accepts only a `4D.Folder`. |
 | `language` | Text | `"ja"` | Language code. The bundled model targets Japanese. |
 | `timeout` | Integer | `900` | Seconds allowed for `check` and `transcribe`. |
 
@@ -24,7 +24,7 @@ cs.KotobaWhisper.Transcriber.new(target : Text; options : Object)
 | Method | `value` on success |
 | --- | --- |
 | `version()` | `{protocol, version, engine}` |
-| `info(options)` | Manifest summary: identity, source, file count, total size, `valid`. Does not load the model. |
+| `info(options)` | Manifest summary: identity, source, file count, total size, `valid`. Does not load the model. Fails with `invalid_protocol` in 0.1.1. |
 | `check(options)` | Verifies sizes and SHA-256, loads the model: `{ok, modelId, computeType, verifiedFiles, totalBytes, loadSeconds, …}` |
 | `transcribe(audio : 4D.File; options)` | `{ok, text, language, durationMs, inferenceMs, segments, …}` |
 | `terminate()` | Returns `{ok: true, running: false}`. Each call owns its process. |
@@ -37,10 +37,10 @@ All calls are synchronous.
 | --- | --- | --- |
 | `model` | `info`, `check`, `transcribe` | Overrides the instance folder. |
 | `language` | `transcribe` | Overrides the instance language. |
-| `timeout` | | Set it on the constructor; per-call values are not applied in 0.1.1. |
+| `timeout` | `info`, `check`, `transcribe` | Seconds for this call. Ignored by 0.1.1: set it on the constructor there. |
 | `initialPrompt` | `transcribe` | Names and terms as context. [Use with care](../../start/tutorial/#6-names-and-terminology). |
 | `beamSize` | `transcribe` | 1 to 20, default 5. Lower is faster. |
-| `hotwords` | `transcribe` | Accepted but has no effect in 0.1.1. |
+| `hotwords` | `transcribe` | Terms to favour, given to the model as context. No effect in 0.1.1. |
 
 ## Result
 

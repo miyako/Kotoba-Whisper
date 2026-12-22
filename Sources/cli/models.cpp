@@ -114,7 +114,7 @@ int run_info(const Arguments& arguments) {
   body += ",\"fileCount\":" + std::to_string(manifest.files.size());
   body += ",\"totalBytes\":" + std::to_string(validation.total_bytes);
   body += ",\"valid\":" + std::string(validation.valid ? "true" : "false");
-  emit_object("{" + body + "}");
+  emit_object("{\"protocol\":1," + body + "}");
   return validation.valid ? kExitOk : 3;
 }
 

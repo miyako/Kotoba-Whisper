@@ -162,6 +162,10 @@ bool WhisperEngine::build_prompt(const DecodeOptions& options, std::vector<size_
     return true;
   };
 
+  // Context comes before <|startoftranscript|>: placed after the task token it
+  // reads as part of this window's transcript and speech gets skipped.
+  prompt = whisper::context_tokens(vocabulary_, options.hotwords, options.initial_prompt);
+
   size_t sot = 0;
   if (!id_of("<|startoftranscript|>", sot)) {
     return false;
@@ -184,14 +188,6 @@ bool WhisperEngine::build_prompt(const DecodeOptions& options, std::vector<size_
     prompt.push_back(task);
   }
 
-  if (!options.initial_prompt.empty()) {
-    auto ids = vocabulary_.encode(options.initial_prompt);
-    size_t sot_prev = vocabulary_.token_to_id("<|startofprev|>");
-    if (sot_prev != static_cast<size_t>(-1)) {
-      prompt.push_back(sot_prev);
-    }
-    prompt.insert(prompt.end(), ids.begin(), ids.end());
-  }
   return true;
 }
 

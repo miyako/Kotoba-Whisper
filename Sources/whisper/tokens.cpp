@@ -324,4 +324,28 @@ std::vector<size_t> Vocabulary::encode(const std::string& text) const {
   return ids;
 }
 
+std::vector<size_t> context_tokens(const Vocabulary& vocabulary,
+                                   const std::vector<std::string>& hotwords,
+                                   const std::string& initial_prompt) {
+  std::vector<size_t> ids;
+  for (const auto& hotword : hotwords) {
+    auto encoded = vocabulary.encode(hotword);
+    ids.insert(ids.end(), encoded.begin(), encoded.end());
+  }
+  auto encoded = vocabulary.encode(initial_prompt);
+  ids.insert(ids.end(), encoded.begin(), encoded.end());
+
+  const size_t start_of_previous = vocabulary.token_to_id("<|startofprev|>");
+  if (ids.empty() || start_of_previous == kNoId) {
+    return {};
+  }
+  // Half of the 448 token decoder window stays available for the transcript.
+  constexpr size_t kMaxContext = 223;
+  if (ids.size() > kMaxContext) {
+    ids.erase(ids.begin(), ids.end() - static_cast<std::ptrdiff_t>(kMaxContext));
+  }
+  ids.insert(ids.begin(), start_of_previous);
+  return ids;
+}
+
 }  // namespace kotoba::whisper
