@@ -308,7 +308,8 @@ def publish(root, repository, tag, revision, apple_signing=False, *, create_tag=
     else:
         verify_tag(root, tag, revision)
     notes = (
-        "Compiled component with universal macOS and x64 Windows CLI resources. "
+        "Compiled component with universal macOS, Windows x64 and Windows ARM64 "
+        "CLI resources. "
         "Class/method source is excluded; the exact final ZIP passed compiled-host acceptance. "
         + ("macOS CLI and native libraries are Developer ID signed; the DMG is notarized and stapled. "
            "The dependency-manager ZIP was repacked from that final mounted DMG. "
