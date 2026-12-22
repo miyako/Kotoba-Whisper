@@ -1,0 +1,9 @@
+name: selfhosted-canary
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: [self-hosted, macOS, ARM64]
+    steps:
+      - run: |
+          echo "host=$(hostname)"; sw_vers -productVersion; uname -m
+          python3 -V; (python3.12 -V || true)
