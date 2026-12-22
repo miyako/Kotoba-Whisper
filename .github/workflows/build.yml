@@ -280,7 +280,7 @@ jobs:
       needs.native.result == 'success' &&
       needs.windows_verify.result == 'success' &&
       needs.windows_arm_verify.result == 'success'
-    runs-on: macos-26
+    runs-on: macos-14
     env:
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
       TOOL4D_URL: ${{ vars.TOOL4D_URL }}
