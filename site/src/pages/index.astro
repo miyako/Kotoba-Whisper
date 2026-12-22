@@ -1,0 +1,114 @@
+---
+import { readFileSync } from 'node:fs';
+import template from '../../../template.json';
+import '../styles/landing.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const repo = 'https://github.com/miyako/Kotoba-Whisper';
+
+// Draw the waveform of the repository's own Japanese test recording, the same
+// file whose transcript is shown under it.
+const wav = readFileSync(new URL('../tests/host/fixtures/ja.wav', `file://${process.cwd()}/`));
+let offset = 12;
+while (wav.toString('ascii', offset, offset + 4) !== 'data') {
+  offset += 8 + wav.readUInt32LE(offset + 4) + (wav.readUInt32LE(offset + 4) % 2);
+}
+const length = wav.readUInt32LE(offset + 4);
+const samples = new Int16Array(length / 2).map((_, i) => wav.readInt16LE(offset + 8 + i * 2));
+const count = 120;
+const size = Math.floor(samples.length / count);
+const peaks = Array.from({ length: count }, (_, i) =>
+  samples.subarray(i * size, (i + 1) * size).reduce((max, s) => Math.max(max, Math.abs(s)), 0));
+const top = Math.max(...peaks);
+
+const sample = `var $tool : cs.KotobaWhisper.Transcriber
+$tool:=cs.KotobaWhisper.Transcriber.new("macOS-universal"; \\
+  {model: Folder(fk home folder).folder("models/kotoba-whisper-v2.1-fp32")})
+
+var $result : Object
+$result:=$tool.transcribe(File("/RESOURCES/sample.wav"); Null)
+If ($result.ok)
+  ALERT($result.value.text)
+End if`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kotoba-Whisper for 4D: offline Japanese speech-to-text</title>
+    <meta name="description" content="A 4D component that transcribes Japanese speech on your own machine with Kotoba-Whisper v2.1." />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="28" height="28" />Kotoba-Whisper for 4D</a>
+      <nav>
+        <a href={`${base}start/installation/`}>Docs</a>
+        <a href={`${base}start/tutorial/`}>Tutorial</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <h1>Japanese speech-to-text <br />that stays on your machine.</h1>
+        <p class="lead">A 4D component that runs Kotoba-Whisper v2.1 as a local process. Pass it a WAV file, get back text and timed segments. No cloud service, no plug-in.</p>
+        <p class="actions">
+          <a class="button" href={`${base}start/tutorial/`}>Follow the tutorial</a>
+          <a class="button quiet" href={`${repo}/releases/tag/${template.version}`}>Download {template.version}</a>
+        </p>
+
+        <figure class="track">
+          <svg viewBox={`0 0 ${count * 5} 100`} preserveAspectRatio="none" role="img" aria-label="Waveform of a 5.7 second Japanese recording">
+            {peaks.map((p, i) => {
+              const h = Math.max(2, (p / top) * 96);
+              return <rect x={i * 5} y={50 - h / 2} width="3" height={h} />;
+            })}
+          </svg>
+          <figcaption>
+            <span class="time">00:00.000 – 00:05.420</span>
+            <span lang="ja" class="said">こんにちは、今日はいい天気ですね、音声認識のテストをしています。</span>
+            <span class="note">Real output for the test recording in this repository.</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="wrap split">
+        <div>
+          <h2>A few lines of 4D</h2>
+          <p>Create a <code>Transcriber</code>, pass it a <code>4D.File</code>, read the result. Calls are synchronous and errors come back as objects with a code you can branch on.</p>
+          <p><a href={`${base}reference/api/`}>API reference</a></p>
+        </div>
+        <pre tabindex="0"><code>{sample}</code></pre>
+      </section>
+
+      <section class="wrap facts">
+        <h2>What you get</h2>
+        <dl>
+          <div><dt>Local inference</dt><dd>Audio and text never leave the computer. After you download the model once, no network is needed.</dd></div>
+          <div><dt>Timed segments</dt><dd>Every segment carries start and end times in milliseconds, ready to become SRT captions.</dd></div>
+          <div><dt>Three native builds</dt><dd>macOS universal (Apple silicon and Intel), Windows x64 and Windows on ARM.</dd></div>
+          <div><dt>Verified models</dt><dd><code>check()</code> compares every model file with its recorded size and SHA-256.</dd></div>
+          <div><dt>Signed on macOS</dt><dd>Release 0.1.1 is Developer ID signed and notarized. Windows executables are not Authenticode signed.</dd></div>
+          <div><dt>MIT licensed</dt><dd>Component and CLI source are open. Model weights are downloaded separately under their own terms.</dd></div>
+        </dl>
+      </section>
+
+      <section class="wrap limits">
+        <h2>Know before you start</h2>
+        <ul>
+          <li>The model is about 3 GB and is loaded on every call. Plan for 8 GB of RAM.</li>
+          <li>Input is WAV only. <a href={`${base}guides/audio/`}>Convert other formats</a> first.</li>
+          <li>The component transcribes files. Live microphone input is available in the command-line tool only.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <a href={`${repo}/blob/main/LICENSE`}>MIT License</a>
+      <a href="https://huggingface.co/K-Nakashin/kotoba-whisper-v2.1-faster-fp32">Model on Hugging Face</a>
+      <a href={`${repo}/issues`}>Report a problem</a>
+    </footer>
+  </body>
+</html>

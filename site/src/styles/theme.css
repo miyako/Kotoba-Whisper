@@ -1,0 +1,11 @@
+:root {
+  --sl-color-accent-low: #10394a;
+  --sl-color-accent: #0e7fa3;
+  --sl-color-accent-high: #a5e8fd;
+  --sl-font: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d3f1fb;
+  --sl-color-accent: #0a6d8d;
+  --sl-color-accent-high: #0b3f52;
+}

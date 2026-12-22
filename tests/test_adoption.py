@@ -166,6 +166,12 @@ class AdoptionTests(unittest.TestCase):
                 self.assertEqual(report["checks"]["registered_workflows"]["status"], "failed")
                 self.assertFalse(report["workflow_setup_ready"])
         metadata = self.readiness_metadata()
+        metadata[1].append({"name": "pages-build-deployment", "state": "active",
+                            "path": "dynamic/pages/pages-build-deployment"})
+        with patch.object(workflow_contract, "github_metadata", side_effect=metadata):
+            report = workflow_contract.adoption_readiness(self.root, "owner/AdoptionTest")
+        self.assertEqual(report["checks"]["registered_workflows"]["status"], "passed")
+        metadata = self.readiness_metadata()
         metadata[3][0]["sha"] = "0" * 40
         with patch.object(workflow_contract, "github_metadata", side_effect=metadata):
             report = workflow_contract.adoption_readiness(self.root, "owner/AdoptionTest")
