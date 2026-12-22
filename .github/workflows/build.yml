@@ -97,7 +97,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@49913ef2a87d436369b3e08f4f840e7ae0c37db9
     with:
       unsigned-artifact-id: ${{ needs.windows_stage.outputs.artifact_id }}
       unsigned-artifact-digest: ${{ needs.windows_stage.outputs.artifact_digest }}
@@ -194,7 +194,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         id: unsigned
         with:
-          name: windows-arm-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          name: windows-unsigned-arm64-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/windows-unsigned/windows-arm64/${{ steps.snapshot.outputs.cli }}.exe
           if-no-files-found: error
           retention-days: 1
@@ -206,10 +206,11 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@49913ef2a87d436369b3e08f4f840e7ae0c37db9
     with:
       unsigned-artifact-id: ${{ needs.windows_arm_stage.outputs.artifact_id }}
       unsigned-artifact-digest: ${{ needs.windows_arm_stage.outputs.artifact_digest }}
+      artifact-suffix: arm64
 
   windows_arm_verify:
     needs: [preflight, native, windows_arm_stage, windows_arm_sign]

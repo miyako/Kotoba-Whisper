@@ -142,7 +142,7 @@ def digest(value, label):
     return match.group(1).lower()
 
 
-def verify_artifact_metadata(artifact_id, expected_digest, label):
+def verify_artifact_metadata(artifact_id, expected_digest, label, target=DEFAULT_TARGET):
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     api_url = "https://api.github.com"
@@ -169,7 +169,12 @@ def verify_artifact_metadata(artifact_id, expected_digest, label):
     except (OSError, ValueError, urllib.error.URLError, TimeoutError):
         raise ValueError("GitHub " + label + " artifact metadata could not be verified") from None
     run = metadata.get("workflow_run") if isinstance(metadata, dict) else None
+    # Two signings share one run, so ARM64 carries a slug: the central output
+    # appends it, the caller's staged upload places it before the run suffix.
     expected_name = "windows-" + label + "-" + run_id + "-" + attempt
+    if target == "windows-arm64":
+        expected_name = ("windows-unsigned-arm64-" + run_id + "-" + attempt if label == "unsigned"
+                         else expected_name + "-arm64")
     if (not isinstance(run, dict)
             or str(metadata.get("id")) != artifact_id
             or metadata.get("name") != expected_name
@@ -215,7 +220,7 @@ def verify_central_artifact(root, config, binary, manifest, signed_dir, target=N
     source = evidence.get("source") if isinstance(evidence, dict) else None
     expected_service = (
         "miyako/4d-windows-signing/.github/workflows/sign-windows.yml"
-        "@8c4ca99b3b7b373683a15901226d9bc28b86f972"
+        "@49913ef2a87d436369b3e08f4f840e7ae0c37db9"
     )
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     revision = os.environ.get("RELEASE_SHA", "")
@@ -253,8 +258,8 @@ def verify_central_artifact(root, config, binary, manifest, signed_dir, target=N
             or not re.fullmatch(r"[0-9]+", attempt)
             or not re.fullmatch(r"[0-9a-f]{40}", str(source.get("policy_sha", "")))):
         raise ValueError("central signing run, artifact or policy provenance is malformed")
-    unsigned_artifact = verify_artifact_metadata(input_id, input_digest, "unsigned")
-    signed_artifact = verify_artifact_metadata(signed_id, signed_digest, "signed")
+    unsigned_artifact = verify_artifact_metadata(input_id, input_digest, "unsigned", selected_target(target))
+    signed_artifact = verify_artifact_metadata(signed_id, signed_digest, "signed", selected_target(target))
     native = json.loads(manifest.read_text(encoding="utf-8"))
     original = signed_dir / "original" / binary.name
     signed = signed_dir / "signed" / binary.name
