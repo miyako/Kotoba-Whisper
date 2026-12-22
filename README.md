@@ -15,9 +15,9 @@ audio or text ever leaves the machine.
 ```4d
 var $tool : cs.KotobaWhisper.Transcriber
 $tool:=cs.KotobaWhisper.Transcriber.new("macOS-universal"; \
-  New object("model"; Folder("/DATA/models/kotoba-whisper-v2.1-fp32"; fk platform path)))
+  New object("model"; Folder("/DATA/models/kotoba-whisper-v2.1-fp32")))
 var $result : Object
-$result:=$tool.transcribe(File("/DATA/audio/interview.wav"; fk platform path); Null)
+$result:=$tool.transcribe(File("/DATA/audio/interview.wav"); Null)
 If ($result.ok)
   ALERT($result.value.text) // こんにちは、今日はいい天気ですね…
 Else
@@ -63,10 +63,12 @@ licence. Download it from Hugging Face and let the helper write the
 `manifest.json` the CLI verifies:
 
 ```sh
-python3 -m pip install "huggingface_hub[cli]"
-huggingface-cli download K-Nakashin/kotoba-whisper-v2.1-faster-fp32 \
+python3 -m pip install huggingface_hub
+hf download K-Nakashin/kotoba-whisper-v2.1-faster-fp32 \
+  --revision 51f4361e97aa81ac09f9cf947b5145eda51c70d4 \
   --local-dir ~/models/kotoba-whisper-v2.1-fp32
-python3 scripts/prepare-model.py --model-dir ~/models/kotoba-whisper-v2.1-fp32
+python3 scripts/prepare-model.py --model-dir ~/models/kotoba-whisper-v2.1-fp32 \
+  --model-id kotoba-whisper-v2.1-fp32
 python3 scripts/prepare-model.py --model-dir ~/models/kotoba-whisper-v2.1-fp32 --check
 ```
 
@@ -89,7 +91,7 @@ Case of
 End case
 
 var $model : 4D.Folder
-$model:=Folder("/DATA/models/kotoba-whisper-v2.1-fp32"; fk platform path)
+$model:=Folder("/DATA/models/kotoba-whisper-v2.1-fp32")
 
 var $tool : cs.KotobaWhisper.Transcriber
 $tool:=cs.KotobaWhisper.Transcriber.new($target; New object("model"; $model; "language"; "ja"))
@@ -103,7 +105,7 @@ End if
 
 // Transcribe one file.
 var $result : Object
-$result:=$tool.transcribe(File("/DATA/audio/interview.wav"; fk platform path); Null)
+$result:=$tool.transcribe(File("/DATA/audio/interview.wav"); Null)
 If ($result.ok)
   var $text : Text
   $text:=$result.value.text
@@ -179,16 +181,15 @@ slowest. Split hour-long recordings into files of a few minutes each, or raise
 ```4d
 var $srt : Text
 $srt:=""
-var $i; $count : Integer
-$count:=$result.value.segments.length
-For ($i; 1; $count)
-  var $segment : Object
-  $segment:=$result.value.segments[$i]
-  $srt:=$srt+String($i)+"\r\n"
+var $segment : Object
+var $n : Integer
+For each ($segment; $result.value.segments)
+  $n:=$n+1
+  $srt:=$srt+String($n)+"\r\n"
   $srt:=$srt+_SrtTime($segment.t0)+" --> "+_SrtTime($segment.t1)+"\r\n"
   $srt:=$srt+$segment.text+"\r\n\r\n"
-End for
-Text("/DATA/output/captions.srt"; fk platform path).setText($srt)
+End for each
+File("/DATA/output/captions.srt").setText($srt)
 ```
 
 `_SrtTime` converts milliseconds to `HH:MM:SS,mmm`.
@@ -203,6 +204,10 @@ no background process kept alive between calls. For live captions, run
 choice.
 
 ## Options that usually help
+
+Release `0.1.1` predates some fixes in this source: it ignores `hotwords` and a
+per-call `timeout`, accepts only a `4D.Folder` as `model`, fails `info()`, and can
+skip speech when `initialPrompt` is set.
 
 | Option | Effect |
 | --- | --- |

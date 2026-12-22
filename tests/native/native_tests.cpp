@@ -371,6 +371,18 @@ void test_vocabulary() {
   check_equal(vocabulary.size(), static_cast<size_t>(0), "an empty vocabulary has no tokens");
 }
 
+void test_context_tokens() {
+  whisper::Vocabulary vocabulary;
+  Error error;
+  check(vocabulary.load(R"(["a","b","<|startofprev|>"])", error), "test vocabulary loads");
+  check(whisper::context_tokens(vocabulary, {}, "").empty(), "no context adds no tokens");
+  check_equal(whisper::context_tokens(vocabulary, {"b"}, "a"), std::vector<size_t>{2, 1, 0},
+              "context is startofprev, hotwords, then the prompt");
+  const auto clipped = whisper::context_tokens(vocabulary, {}, std::string(300, 'a') + "b");
+  check_equal(clipped.size(), size_t{224}, "context keeps 223 tokens after startofprev");
+  check(clipped.front() == 2 && clipped.back() == 1, "the newest context tokens are kept");
+}
+
 void test_cli_parsing() {
   kotoba::cli::Arguments arguments;
   kotoba::Error error;
@@ -510,6 +522,7 @@ int main() {
   test_vad_small_buffers();
   test_mel_spectrogram();
   test_vocabulary();
+  test_context_tokens();
   test_cli_parsing();
   test_protocol_lifecycle();
   test_command_parsing();

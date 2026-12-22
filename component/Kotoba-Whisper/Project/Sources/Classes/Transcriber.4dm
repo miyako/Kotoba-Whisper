@@ -18,9 +18,14 @@ Class constructor($target : Text; $options : Object)
 	This._language:="ja"
 	This._timeout:=900
 	If ($options#Null)
-		If ((Value type($options.model)=Is text) | (OB Instance of($options.model; 4D.Folder)))
-			This._model:=$options.model
-		End if
+		// 4D evaluates both sides of "|": OB Instance of must not see a Text.
+		Case of
+			: (Value type($options.model)=Is text)
+				This._model:=$options.model
+			: (Value type($options.model)#Is object)
+			: (OB Instance of($options.model; 4D.Folder))
+				This._model:=$options.model
+		End case
 		If (Value type($options.language)=Is text)
 			This._language:=$options.language
 		End if
@@ -41,9 +46,13 @@ Function get model()->$model : Variant
 	$model:=This._model
 
 Function set model($model : Variant)
-	If ((Value type($model)=Is text) | (OB Instance of($model; 4D.Folder)))
-		This._model:=$model
-	End if
+	Case of
+		: (Value type($model)=Is text)
+			This._model:=$model
+		: (Value type($model)#Is object)
+		: (OB Instance of($model; 4D.Folder))
+			This._model:=$model
+	End case
 
 // Reports the bundled CLI identity: {"protocol":1,"version":"0.1.0","engine":"ctranslate2"}
 Function version()->$result : Object
@@ -58,7 +67,7 @@ Function check($options : Object)->$result : Object
 	If (Not($result.ok))
 		return $result
 	End if
-	$result:=This._decode(This._cli.execute($arguments; This._timeout))
+	$result:=This._decode(This._cli.execute($arguments; $result.timeout))
 
 // Describes the model directory manifest without hashing every file.
 Function info($options : Object)->$result : Object
@@ -68,7 +77,13 @@ Function info($options : Object)->$result : Object
 	If (Not($result.ok))
 		return $result
 	End if
-	$result:=This._decode(This._cli.execute($arguments; 120))
+	// Reading the manifest is quick, so only an explicit per-call budget applies.
+	var $timeout : Integer
+	$timeout:=120
+	If (($options#Null) && ((Value type($options.timeout)=Is real) || (Value type($options.timeout)=Is longint)))
+		$timeout:=$options.timeout
+	End if
+	$result:=This._decode(This._cli.execute($arguments; $timeout))
 
 // Transcribes a WAV file and returns {"text":…,"language":…,"durationMs":…,"segments":[…]}
 // $options.language, $options.initialPrompt, $options.hotwords, $options.beamSize,
@@ -77,10 +92,18 @@ Function transcribe($audio : Variant; $options : Object)->$result : Object
 	var $arguments : Collection
 	var $format : Text
 	$format:="json"
-	If (($options#Null) && (Value type($options.format)=Is text))
-		$format:=$options.format
+	// The result is decoded as JSON, so no other CLI format can be requested here.
+	If (($options#Null) && ($options.format#Null))
+		If ((Value type($options.format)#Is text) || ($options.format#"json"))
+			return New object("ok"; False; "error"; New object("code"; "invalid_argument"; "message"; "format is not supported: build captions from value.segments"))
+		End if
 	End if
-	If (Not(OB Instance of($audio; 4D.File)))
+	var $isFile : Boolean
+	$isFile:=False
+	If (Value type($audio)=Is object)
+		$isFile:=OB Instance of($audio; 4D.File)
+	End if
+	If (Not($isFile))
 		return New object("ok"; False; "error"; New object("code"; "invalid_argument"; "message"; "transcribe requires a 4D.File audio file"))
 	End if
 	If (Not($audio.exists))
@@ -91,7 +114,7 @@ Function transcribe($audio : Variant; $options : Object)->$result : Object
 	If (Not($result.ok))
 		return $result
 	End if
-	$result:=This._decode(This._cli.execute($arguments; This._timeout))
+	$result:=This._decode(This._cli.execute($arguments; $result.timeout))
 	If (Not($result.ok))
 		return $result
 	End if
@@ -105,18 +128,28 @@ Function transcribe($audio : Variant; $options : Object)->$result : Object
 Function terminate()->$result : Object
 	$result:=New object("ok"; True; "running"; False)
 
-// Appends model/language options; returns {ok} for validation failures.
+// Appends model/language options. Returns {ok; timeout}, or {ok; error} when
+// validation fails.
 Function _prepare($arguments : Collection; $options : Object; $command : Text)->$result : Object
 	var $model; $value : Variant
 	var $language; $prompt; $hotwords : Text
 	$model:=This._model
 	$language:=This._language
+	var $timeout : Integer
+	$timeout:=This._timeout
 	If ($options#Null)
-		If ((Value type($options.model)=Is text) | (OB Instance of($options.model; 4D.Folder)))
-			$model:=$options.model
-		End if
+		Case of
+			: (Value type($options.model)=Is text)
+				$model:=$options.model
+			: (Value type($options.model)#Is object)
+			: (OB Instance of($options.model; 4D.Folder))
+				$model:=$options.model
+		End case
 		If (Value type($options.language)=Is text)
 			$language:=$options.language
+		End if
+		If ((Value type($options.timeout)=Is real) | (Value type($options.timeout)=Is longint))
+			$timeout:=$options.timeout
 		End if
 	End if
 	If ($model=Null)
@@ -151,7 +184,7 @@ Function _prepare($arguments : Collection; $options : Object; $command : Text)->
 			$arguments.push(String($options.beamSize))
 		End if
 	End if
-	return New object("ok"; True)
+	return New object("ok"; True; "timeout"; $timeout)
 
 // Parses one NDJSON/JSON envelope: protocol must be numeric 1 and ok must be true.
 Function _decode($result : Object)->$decoded : Object

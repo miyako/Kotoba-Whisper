@@ -1042,7 +1042,7 @@ Build has no signing input.
 Windows signing stages only the native `Resources/bin/Windows/<cli>.exe`,
 passing the run-specific unsigned artifact ID and digest to
 `miyako/4d-windows-signing/.github/workflows/sign-windows.yml` pinned at
-`8c4ca99b3b7b373683a15901226d9bc28b86f972`. The central reusable workflow
+`49913ef2a87d436369b3e08f4f840e7ae0c37db9`. The central reusable workflow
 enforces repository/workflow/event authorization before Azure login; no
 per-repository Azure secrets or direct caller OIDC are permitted. The template
 is currently not centrally authorized (the central policy authorizes Shadow

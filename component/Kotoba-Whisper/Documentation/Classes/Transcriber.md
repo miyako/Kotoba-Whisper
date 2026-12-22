@@ -18,7 +18,7 @@ cs.KotobaWhisper.Transcriber.new(target : Text; options : Object) : cs.KotobaWhi
 | `options.timeout` | Wall clock budget in seconds for one CLI call, 900 by default. |
 
 The Whisper model (about 3 GB) is **not** bundled: prepare a directory with
-`python3 scripts/prepare-model.py --output <dir>`, keep it beside your data and
+`python3 scripts/prepare-model.py --model-dir <dir> --model-id kotoba-whisper-v2.1-fp32`, keep it beside your data and
 pass it as `options.model`.
 
 ## Methods
@@ -51,8 +51,8 @@ $target:="macOS-universal"
 If (Is Windows)
   $target:="Windows-x64"
 End if
-$model:=Folder("/DATA/models/kotoba-whisper-v2.1-fp32"; fk platform path)
-$audio:=File("/DATA/audio/interview.wav"; fk platform path)
+$model:=Folder("/DATA/models/kotoba-whisper-v2.1-fp32")
+$audio:=File("/DATA/audio/interview.wav")
 $tool:=cs.KotobaWhisper.Transcriber.new($target; New object("model"; $model))
 $result:=$tool.transcribe($audio; Null)
 If ($result.ok)

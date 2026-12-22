@@ -83,7 +83,7 @@ class WindowsSigningTests(unittest.TestCase):
     def sha256(data):
         return hashlib.sha256(data).hexdigest()
 
-    def artifact_metadata(self, artifact_id, artifact_digest, label):
+    def artifact_metadata(self, artifact_id, artifact_digest, label, target="windows-x64"):
         return {
             "id": artifact_id,
             "name": "windows-" + label + "-789012-2",
@@ -109,7 +109,7 @@ class WindowsSigningTests(unittest.TestCase):
             "workflow_ref": "owner/example-component/.github/workflows/build.yml@refs/heads/main",
             "service_workflow_ref": (
                 "miyako/4d-windows-signing/.github/workflows/sign-windows.yml"
-                "@8c4ca99b3b7b373683a15901226d9bc28b86f972"),
+                "@49913ef2a87d436369b3e08f4f840e7ae0c37db9"),
             "ref": "refs/heads/main",
             "event": "workflow_dispatch",
             "commit": self.revision,
@@ -271,6 +271,20 @@ class WindowsSigningTests(unittest.TestCase):
                               return_value=io.BytesIO(json.dumps(altered).encode())):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata does not match"):
                     VERIFY_ARTIFACT_METADATA("345678", "1" * 64, "unsigned")
+
+    def test_arm64_artifacts_carry_the_architecture_slug(self):
+        for label, name in (("unsigned", "windows-unsigned-arm64-789012-2"),
+                            ("signed", "windows-signed-789012-2-arm64")):
+            metadata = {
+                "id": 345678, "name": name, "digest": "sha256:" + "1" * 64,
+                "expired": False, "size_in_bytes": 100,
+                "workflow_run": {"id": 789012, "repository_id": 123456, "head_sha": self.revision},
+            }
+            with self.subTest(label=label), patch.object(
+                    windows_signing.urllib.request, "urlopen",
+                    return_value=io.BytesIO(json.dumps(metadata).encode())):
+                result = VERIFY_ARTIFACT_METADATA("345678", "1" * 64, label, "windows-arm64")
+            self.assertEqual(result["name"], name)
 
     def test_malformed_pe_signature_is_rejected(self):
         self.central_artifact()

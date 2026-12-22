@@ -155,7 +155,6 @@ def download(args, model_dir: pathlib.Path) -> None:
         revision=args.source_revision,
         local_dir=str(model_dir),
         allow_patterns=allow,
-        local_dir_use_symlinks=False,
     )
     print(f"downloaded {args.source_repository}@{args.source_revision} into {model_dir}")
 

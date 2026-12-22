@@ -106,6 +106,9 @@ bool decode_options(const Arguments& arguments, inference::DecodeOptions& option
   options.repetition_penalty = static_cast<float>(arguments.repetition_penalty);
   options.no_repeat_ngram = arguments.no_repeat_ngram;
   options.initial_prompt = arguments.initial_prompt;
+  if (!arguments.hotwords.empty()) {
+    options.hotwords = {arguments.hotwords};
+  }
   options.max_segment_ms = arguments.vad_options.max_utterance_ms;
   options.min_segment_ms = arguments.vad_options.min_utterance_ms;
   return true;

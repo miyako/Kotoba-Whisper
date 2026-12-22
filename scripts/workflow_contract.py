@@ -143,7 +143,7 @@ def yaml_document(path):
 
 
 CANARY_NAME = "Windows signing canary"
-CANARY_SIGNER_SHA = "8c4ca99b3b7b373683a15901226d9bc28b86f972"
+CANARY_SIGNER_SHA = "49913ef2a87d436369b3e08f4f840e7ae0c37db9"
 CANARY_ACTIONS = {
     "checkout": "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
     "python": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
@@ -416,10 +416,10 @@ def validate(root=ROOT):
                         "source preparation may only use checkout and Python setup")
         require(sum(step.get("uses") == "actions/checkout@v4" for step in job["steps"]) == 1,
                 "source preparation requires exactly one immutable checkout")
-    signer_sha = "8c4ca99b3b7b373683a15901226d9bc28b86f972"
+    signer_sha = "49913ef2a87d436369b3e08f4f840e7ae0c37db9"
 
     def windows_chain(stage_name, sign_name, verify_name, target, runner, download,
-                      signed_path, release, artifacts):
+                      signed_path, release, artifacts, suffix=None):
         """Pin one complete stage/sign/verify chain for a native Windows target."""
         stage = build["jobs"][stage_name]
         require(stage.get("runs-on") == runner
@@ -452,9 +452,10 @@ def validate(root=ROOT):
         require(signer.get("if") == "needs.preflight.outputs.windows_signing == 'true'"
                 and signer.get("uses") == (
                     "miyako/4d-windows-signing/.github/workflows/sign-windows.yml@" + signer_sha)
-                and signer.get("with") == {
+                and signer.get("with") == dict({
                     "unsigned-artifact-id": "${{ needs." + stage_name + ".outputs.artifact_id }}",
                     "unsigned-artifact-digest": "${{ needs." + stage_name + ".outputs.artifact_digest }}"},
+                    **({"artifact-suffix": suffix} if suffix else {})),
                 "Windows signing must call only the centrally authorized immutable workflow")
         verify_job = build["jobs"][verify_name]
         verify_condition = (
@@ -515,7 +516,8 @@ def validate(root=ROOT):
         "windows_arm_stage", "windows_arm_sign", "windows_arm_verify", "windows-arm64",
         "windows-11-arm", "cli-windows-arm64", "build/central-signed-arm",
         "cli-windows-arm-release",
-        "windows-arm-unsigned-${{ github.run_id }}-${{ github.run_attempt }}")
+        "windows-unsigned-arm64-${{ github.run_id }}-${{ github.run_attempt }}",
+        suffix="arm64")
     compile_job = build["jobs"]["compile"]
     # Explicit fail-closed need-success conditions: a skipped windows_sign
     # (unsigned policy) propagates its skip through the dependency chain, so

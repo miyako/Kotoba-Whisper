@@ -131,6 +131,29 @@ If ($result.ok | ($result.error.code#"invalid_argument"))
 	$report.success:=False
 	$report.failed.push("F13")
 End if
+HOST_Phase:="options"
+$result:=$tool.transcribe($audioFile; New object("format"; "srt"))
+$report.format:=$result
+If ($result.ok | ($result.error.code#"invalid_argument"))
+	$report.success:=False
+	$report.failed.push("F16")
+End if
+If (($tool._prepare(New collection; New object("model"; "m"; "timeout"; 45); "check").timeout#45) | ($tool._prepare(New collection; New object("model"; "m"); "check").timeout#600))
+	$report.success:=False
+	$report.failed.push("F17")
+End if
+// A Text model path is accepted, and a Text audio path is an ordinary error.
+$result:=cs.KotobaWhisper.Transcriber.new($target; New object("model"; $request.model)).info(Null)
+$report.textModel:=$result
+If (Not($result.ok))
+	$report.success:=False
+	$report.failed.push("F18")
+End if
+$result:=$tool.transcribe("audio.wav"; Null)
+If ($result.ok | ($result.error.code#"invalid_argument"))
+	$report.success:=False
+	$report.failed.push("F19")
+End if
 HOST_Phase:="missing executable"
 $result:=cs.KotobaWhisper._CLI.new("missing-cli"; $target).execute(New collection("--version"))
 $report.missing:=$result
