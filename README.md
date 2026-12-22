@@ -38,7 +38,7 @@ silicon. The Windows ARM64 executable is a native ARM64 image.
 
 ## Install
 
-Dependency manager: add this repository, select release `0.1.0` and install
+Dependency manager: add this repository, select release `0.1.1` and install
 `Kotoba-Whisper.zip`.
 
 Manual: copy the unpacked `Kotoba-Whisper.4dbase` into your host project's
@@ -47,6 +47,12 @@ component: `Project/Kotoba-Whisper.4DZ`, the bundled executables in
 `Resources/bin/`, the completion metadata and the third-party notices. The
 interpreted class sources are stripped, which is normal for a Dependency
 Manager release.
+
+`Kotoba-Whisper.zip` is repacked from the notarized `Kotoba-Whisper.dmg`, so
+both carry the same Developer ID signed macOS CLI. Drag the `.4dbase` out of the
+mounted DMG if your download was quarantined, or unzip the release ZIP; the
+executable starts without a Gatekeeper prompt because Apple accepted its
+notarization.
 
 ## Prepare the model once
 
@@ -222,11 +228,15 @@ miniaudio, Apple libc++, MSVC runtime) are in
 `component/Kotoba-Whisper/Resources/licenses/`. The model weights are downloaded
 by you and are not redistributed here.
 
-macOS executables are signed with a Developer ID certificate and notarized by
-the release workflow, so Gatekeeper accepts the unpacked release ZIP. Windows
-executables are Authenticode signed through a central signing service when the
-release policy for that version requires it; releases built under the unsigned
-policy ship unsigned executables and say so in the release notes.
+Release `0.1.1` lists its version in `release-policy.json`, so the release
+workflow signs every macOS executable with a Developer ID certificate, submits
+the DMG and the standalone CLI ZIP to Apple, staples the DMG and publishes only
+after `Accepted` notarization. `codesign --verify --strict` and
+`spctl -a -v -t open` accept both the DMG and the bundled CLI; the standalone
+CLI ZIP cannot be stapled, so Gatekeeper validates that download online.
+Windows executables are Authenticode signed through a central signing service
+when the release policy for that version requires it. A release whose policy is
+empty, such as `0.1.0`, ships unsigned executables and says so in its notes.
 
 ## For maintainers
 
@@ -243,7 +253,9 @@ policy ship unsigned executables and say so in the release notes.
 - Workflows: **CI** (branch/PR validation), **Bump version** (source-only version
   commit) and **Build** (manual publication of the release assets:
   `kotoba-cli-macos-universal.zip`, `kotoba-cli-windows-x64.zip`,
-  `kotoba-cli-windows-arm.zip`, `Kotoba-Whisper.zip`).
+  `kotoba-cli-windows-arm.zip`, `Kotoba-Whisper.zip`, plus the notarized
+  `Kotoba-Whisper.dmg`, `Kotoba-Whisper-signing.json` and
+  `Kotoba-Whisper.acceptance.json` evidence).
 
 Deliberate deviations from the inherited CLI-component template:
 
