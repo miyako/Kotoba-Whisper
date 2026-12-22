@@ -1,6 +1,7 @@
 """Apple release regressions use synthetic files and mocked vendor tools only."""
 import base64
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -190,6 +191,24 @@ class SigningTests(unittest.TestCase):
                 patch.object(signing.subprocess, "run", side_effect=self.tools.run), \
                 contextlib.redirect_stdout(io.StringIO()):
             return signing.sign_release(self.root, self.env, require_apple_signing=require_apple_signing)
+
+    def test_signed_cli_record_describes_the_signed_payload(self):
+        macos = self.root / "dist" / "kotoba-cli-macos-universal.zip"
+        unsigned = json.loads((self.root / "dist" / "cli-assets.json").read_text())["assets"][0]
+        signed_payload = b"signed " + macos.read_bytes()[:32]
+        stream = io.BytesIO()
+        package_component.write_zip(stream, [("adoption-cli", signed_payload, 0o755)])
+        macos.write_bytes(stream.getvalue())
+        record = signing.record_signed_cli_asset(self.root, "adoption-cli", SUBMISSION)
+        entry = record["assets"][0]
+        self.assertEqual(entry["sha256"], signing.sha256(macos))
+        self.assertEqual(entry["source_sha256"], hashlib.sha256(signed_payload).hexdigest())
+        self.assertTrue(entry["signed"])
+        self.assertNotEqual(entry["source_sha256"], unsigned["source_sha256"])
+        proof = self.root / "dist" / "AdoptionTest-signing.json"
+        proof.write_text(json.dumps({"cliAsset": {"path": "dist/" + macos.name,
+                                                  "sha256": entry["sha256"]}}))
+        self.assertEqual(cli_assets.verify(self.root, proof)["assets"][0]["signed"], True)
 
     def assert_clean(self):
         self.assertEqual(list((self.root / "build").glob("apple-signing-*")), [])

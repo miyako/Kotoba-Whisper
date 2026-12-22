@@ -624,6 +624,20 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
     finally:
         for source, _ in pending:
             source.unlink(missing_ok=True)
+    record_signed_cli_asset(root, config["cli"], cli_identifier)
+    print("Apple notarization Accepted: " + ", ".join("dist/" + name for name, _, _ in artifacts))
+    return proof
+
+
+def record_signed_cli_asset(root, cli, submission):
+    """Record the notarized macOS CLI asset, payload included.
+
+    Signing rewrites the bundled executable, so the payload digest recorded
+    before signing no longer describes the ZIP member. Publication verifies the
+    member against this record, so both the asset and its payload describe the
+    signed bytes.
+    """
+    root = Path(root)
     record_path = root / "dist" / "cli-assets.json"
     if not record_path.is_file() or record_path.is_symlink():
         raise SigningError("dist/cli-assets.json is required before signing the CLI asset")
@@ -632,15 +646,18 @@ def sign_release(root=ROOT, env=None, *, require_apple_signing=False):
     if (not isinstance(entries, list) or not entries
             or entries[0].get("path") != "dist/kotoba-cli-macos-universal.zip"):
         raise SigningError("dist/cli-assets.json does not start with the macOS CLI asset")
-    cli_bytes = (root / "dist" / "kotoba-cli-macos-universal.zip").read_bytes()
+    archive_path = root / "dist" / "kotoba-cli-macos-universal.zip"
+    cli_bytes = archive_path.read_bytes()
+    with zipfile.ZipFile(archive_path) as archive:
+        payload = archive.read(cli)
     entries[0].update({
         "sha256": hashlib.sha256(cli_bytes).hexdigest(), "bytes": len(cli_bytes),
+        "source_sha256": hashlib.sha256(payload).hexdigest(), "source_bytes": len(payload),
         "signed": True,
-        "notarization": {"status": "Accepted", "submissionUUID": cli_identifier, "stapled": False},
+        "notarization": {"status": "Accepted", "submissionUUID": submission, "stapled": False},
     })
     record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    print("Apple notarization Accepted: " + ", ".join("dist/" + name for name, _, _ in artifacts))
-    return proof
+    return record
 
 
 def main(argv=None):
