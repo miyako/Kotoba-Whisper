@@ -20,7 +20,7 @@ hf download K-Nakashin/kotoba-whisper-v2.1-faster-fp32 \
 ## 2. Write the manifest
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/miyako/Kotoba-Whisper/0.1.1/scripts/prepare-model.py
+curl -fsSLO https://raw.githubusercontent.com/miyako/Kotoba-Whisper/0.1.2/scripts/prepare-model.py
 python3 prepare-model.py \
   --model-dir ~/models/kotoba-whisper-v2.1-fp32 \
   --model-id kotoba-whisper-v2.1-fp32 \

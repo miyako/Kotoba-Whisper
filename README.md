@@ -40,7 +40,7 @@ silicon. The Windows ARM64 executable is a native ARM64 image.
 
 ## Install
 
-Dependency manager: add this repository, select release `0.1.1` and install
+Dependency manager: add this repository, select release `0.1.2` and install
 `Kotoba-Whisper.zip`.
 
 Manual: copy the unpacked `Kotoba-Whisper.4dbase` into your host project's
@@ -205,10 +205,6 @@ choice.
 
 ## Options that usually help
 
-Release `0.1.1` predates some fixes in this source: it ignores `hotwords` and a
-per-call `timeout`, accepts only a `4D.Folder` as `model`, fails `info()`, and can
-skip speech when `initialPrompt` is set.
-
 | Option | Effect |
 | --- | --- |
 | `language` | Whisper language code; `"ja"` by default. Use `"en"`, `"zh"`, … only if the audio really is that language. |
@@ -235,15 +231,13 @@ miniaudio, Apple libc++, MSVC runtime) are in
 `component/Kotoba-Whisper/Resources/licenses/`. The model weights are downloaded
 by you and are not redistributed here.
 
-Release `0.1.1` lists its version in `release-policy.json`, so the release
-workflow signs every macOS executable with a Developer ID certificate, submits
-the DMG and the standalone CLI ZIP to Apple, staples the DMG and publishes only
-after `Accepted` notarization. `codesign --verify --strict` and
-`spctl -a -v -t open` accept both the DMG and the bundled CLI; the standalone
-CLI ZIP cannot be stapled, so Gatekeeper validates that download online.
-Windows executables are Authenticode signed through a central signing service
-when the release policy for that version requires it. A release whose policy is
-empty, such as `0.1.0`, ships unsigned executables and says so in its notes.
+Releases listed in `release-policy.json` are signed. `0.1.2` is signed on both
+platforms: macOS executables carry a Developer ID signature and the DMG and
+standalone CLI ZIP are notarized by Apple (the DMG is stapled; the CLI ZIP
+cannot be, so Gatekeeper validates it online). The Windows x64 and ARM64
+executables are Authenticode signed by 株式会社フォーディー・ジャパン through a
+central signing service. `0.1.1` has unsigned Windows executables and `0.1.0`
+is unsigned on both platforms.
 
 ## For maintainers
 

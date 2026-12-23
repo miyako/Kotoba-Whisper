@@ -31,7 +31,7 @@ Add the component to `Project/Sources/dependencies.json` in your host project:
   "dependencies": {
     "Kotoba-Whisper": {
       "github": "miyako/Kotoba-Whisper",
-      "version": "0.1.1"
+      "version": "0.1.2"
     }
   }
 }
