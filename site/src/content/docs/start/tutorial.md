@@ -139,9 +139,7 @@ $result:=$tool.transcribe($audio; {initialPrompt: "四丁目商事の山田さ�
 
 :::caution
 Keep the prompt to names and terms, and compare the output with and without it.
-A prompt that repeats words spoken in the recording can make the model skip
-speech: with the sample recording, the prompt `音声認識のテスト` returns only
-`音声認識のテストをしています。` and drops the greeting.
+Release 0.1.1 could skip speech when a prompt was set; upgrade to 0.1.2.
 :::
 
 ## Where next
