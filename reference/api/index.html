@@ -72,7 +72,7 @@
 <td><code dir="auto">model</code></td>
 <td><code dir="auto">4D.Folder</code> or Text path</td>
 <td>none</td>
-<td>Prepared model folder. Required by <code dir="auto">check</code>, <code dir="auto">info</code> and <code dir="auto">transcribe</code>.</td>
+<td>Prepared model folder. Required by <code dir="auto">check</code>, <code dir="auto">info</code> and <code dir="auto">transcribe</code>. A Text path must be a system path (POSIX on macOS). Release 0.1.1 accepts only a <code dir="auto">4D.Folder</code>.</td>
 </tr>
 <tr>
 <td><code dir="auto">language</code></td>
@@ -104,7 +104,7 @@
 </tr>
 <tr>
 <td><code dir="auto">info(options)</code></td>
-<td>Manifest summary: identity, source, file count, total size, <code dir="auto">valid</code>. Does not load the model.</td>
+<td>Manifest summary: identity, source, file count, total size, <code dir="auto">valid</code>. Does not load the model. Fails with <code dir="auto">invalid_protocol</code> in 0.1.1.</td>
 </tr>
 <tr>
 <td><code dir="auto">check(options)</code></td>
@@ -143,8 +143,8 @@
 </tr>
 <tr>
 <td><code dir="auto">timeout</code></td>
-<td></td>
-<td>Set it on the constructor; per-call values are not applied in 0.1.1.</td>
+<td><code dir="auto">info</code>, <code dir="auto">check</code>, <code dir="auto">transcribe</code></td>
+<td>Seconds for this call. Ignored by 0.1.1: set it on the constructor there.</td>
 </tr>
 <tr>
 <td><code dir="auto">initialPrompt</code></td>
@@ -159,7 +159,7 @@
 <tr>
 <td><code dir="auto">hotwords</code></td>
 <td><code dir="auto">transcribe</code></td>
-<td>Accepted but has no effect in 0.1.1.</td>
+<td>Terms to favour, given to the model as context. No effect in 0.1.1.</td>
 </tr>
 </tbody>
 </table>

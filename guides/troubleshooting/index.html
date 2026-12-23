@@ -85,14 +85,14 @@
 </tr>
 <tr>
 <td>Words or sentences are missing</td>
-<td>Remove <code dir="auto">initialPrompt</code> and compare.</td>
+<td>Remove <code dir="auto">initialPrompt</code> and <code dir="auto">hotwords</code> and compare. Release 0.1.1 is especially prone to this; upgrade.</td>
 </tr>
 <tr>
 <td><code dir="auto">hotwords</code> changes nothing</td>
-<td>Expected in 0.1.1: the option is accepted but not applied.</td>
+<td>Release 0.1.1 accepts the option but does not apply it; upgrade.</td>
 </tr>
 <tr>
-<td><code dir="auto">format: "srt"</code> returns <code dir="auto">invalid_protocol</code></td>
+<td><code dir="auto">format: "srt"</code> is rejected (<code dir="auto">invalid_protocol</code> in 0.1.1)</td>
 <td>The class reads JSON only. Build captions from <code dir="auto">segments</code> as in the <a href="../../start/tutorial/">tutorial</a>.</td>
 </tr>
 </tbody>
