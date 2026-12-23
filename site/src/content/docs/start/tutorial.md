@@ -17,7 +17,7 @@ the recording this project is tested with:
 
 ```sh
 curl -fL --create-dirs -o Resources/sample.wav \
-  https://raw.githubusercontent.com/miyako/Kotoba-Whisper/0.1.1/tests/host/fixtures/ja.wav
+  https://raw.githubusercontent.com/miyako/Kotoba-Whisper/0.1.2/tests/host/fixtures/ja.wav
 ```
 
 If your own recording is not WAV, [convert it](../../guides/audio/).
