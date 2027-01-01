@@ -141,7 +141,7 @@ class ReleaseAssetsTests(unittest.TestCase):
         archive = self.root / self.report["artifact"]["path"]
         with zipfile.ZipFile(archive, "a") as packed:
             packed.writestr(
-                "example-component.4dbase/Resources/bin/windows/example-cli.exe",
+                "example-component.4dbase/Contents/Resources/bin/windows/example-cli.exe",
                 self.fixture.windows.read_bytes())
         self.report["artifact"].update(sha256=release_assets.sha256(archive), bytes=archive.stat().st_size)
         self.save()
@@ -324,7 +324,7 @@ class ReleaseAssetsTests(unittest.TestCase):
             "zip": {"stapled": False, "notarizedViaDMG": True, "origin": "final-mounted-accepted-DMG",
                     "sha256": self.report["artifact"]["sha256"]},
             "signedFiles": [{"path": path, "verified": True} for path in (
-                "Resources/bin/macOS/example-cli", "Libraries/lib4d-arm64.dylib")],
+                "Contents/Resources/bin/macOS/example-cli", "Contents/Libraries/lib4d-arm64.dylib")],
         }
         cli = self.root / "dist" / "kotoba-cli-macos-universal.zip"
         submission = "12345678-1234-4321-8765-123456789abc"

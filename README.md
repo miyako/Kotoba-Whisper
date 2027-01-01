@@ -121,7 +121,7 @@ value returns `unsupported_architecture` before any process starts.
 
 | Method | Purpose |
 | --- | --- |
-| `version()` probe | `kotoba-cli --version` prints `{"protocol":1,"version":"0.1.2","engine":"ctranslate2"}` |
+| `version()` probe | `kotoba-cli --version` prints `{"protocol":1,"version":"21.0.0","engine":"ctranslate2"}` |
 | `new(target; options)` | `options.model` (Text path or `4D.Folder`), `options.language` (default `"ja"`), `options.timeout` (seconds, default 900) |
 | `version()` | Bundle identity: `{"protocol":1,"version":"0.1.0","engine":"ctranslate2"}` |
 | `check(options)` | Verify the model manifest: file list, sizes, SHA-256 |
@@ -255,8 +255,7 @@ is unsigned on both platforms.
   `scripts/accept_local.py` run the real tool4d source/compiled host checks. The
   host fixture needs a prepared model: pass `--model <dir>` or set
   `KOTOBA_MODEL`.
-- Workflows: **CI** (branch/PR validation), **Bump version** (source-only version
-  commit) and **Build** (manual publication of the release assets:
+- Workflows: **CI** (branch/PR validation), combined **Build** (manual version bump and publication of the release assets:
   `kotoba-cli-macos-universal.zip`, `kotoba-cli-windows-x64.zip`,
   `kotoba-cli-windows-arm.zip`, `Kotoba-Whisper.zip`, plus the notarized
   `Kotoba-Whisper.dmg`, `Kotoba-Whisper-signing.json` and
@@ -272,3 +271,23 @@ Deliberate deviations from the inherited CLI-component template:
 - The model is never downloaded by the CLI: acquisition is an explicit
   Hugging Face download plus `scripts/prepare-model.py`, because `DESIGN.md`'s
   `models download` would require an HTTP client in a statically linked binary.
+
+
+## Component package layout and releases
+
+The authoritative component version is stored in the root `Info.plist` and is
+synchronized with `package.json`, `template.json`, CLI metadata, documentation
+and host contracts. Release archives contain `<repository>.4dbase/Contents/`
+with `Contents/Info.plist` and the component resources under `Contents/`.
+
+For tool4d 20.8 host acceptance only, `scripts/test_4d.py` stages a temporary
+exact-byte runtime view with the archived `.4DZ`, `Resources`, and `Libraries`
+adjacent to one another. This view is test-only and is never substituted for the
+strict `Contents/`-based release ZIP.
+
+Run **Build** on `main` with the optional semantic `mode` input (patch is the
+default). One dispatch bumps and synchronizes the plist and other version
+surfaces, commits the prepared source, validates that exact commit, and uses
+the bumped version as the prefix-free tag. The former standalone version-bump
+workflow is no longer used. Existing tags, releases and signing policy entries
+are not rewritten.

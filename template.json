@@ -6,6 +6,6 @@
   "cli": "kotoba-cli",
   "language": "cpp",
   "feature": "Japanese speech recognition (Kotoba-Whisper v2.1, CTranslate2) through a bundled native CLI",
-  "version": "0.1.2",
+  "version": "21.0.0",
   "feature_class": "Transcriber"
 }
