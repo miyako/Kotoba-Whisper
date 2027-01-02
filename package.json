@@ -1,6 +1,6 @@
 {
   "name": "Kotoba-Whisper",
-  "version": "21.0.1",
+  "version": "21.0.2",
   "private": true,
   "description": "Japanese speech recognition (Kotoba-Whisper v2.1, CTranslate2) through a bundled native CLI",
   "license": "MIT",
